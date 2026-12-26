@@ -106,10 +106,18 @@ Status legend: [ ] not started, [~] in progress, [x] done and tested.
   shell/rooms/doors/stairs/yard x1.5 (24 x 18 m footprint) with furniture re-laid out room by room, resized
   doors, trimmed stairwell ceilings, open-floor respawn spots and the pursuit rework. User answered "go ahead"
   to the remaining QA/doc/backup plan.
+- Asked to upload the game to GitHub so someone else can play: published public repo
+  https://github.com/b78135088-coder/the-hollow-house with `.github/workflows/deploy.yml` (Actions build +
+  GitHub Pages) -> live at https://b78135088-coder.github.io/the-hollow-house/. FBX asset URLs in
+  `src/assets.js` / `src/preview.js` are now built from `import.meta.env.BASE_URL` (relative to the page) so
+  the game also runs under the `/<repo>/` project sub-path; added `.gitignore` (keeps `node_modules`, `dist`,
+  `screenshots`, `backups` and the original root asset packages out of git). Verified the built game boots
+  into Easy mode with zero console/request errors both from a simulated `/the-hollow-house/` sub-path and
+  from the live Pages URL (headless Chrome). Local dev server stopped after publishing.
 - Final state: `npm run build` OK (`dist/index.html` has `btn-day`), `npm run test:logic` 35/35 pass,
   `npm run test:e2e` 94/94 pass, `tests/check-extra.mjs` 3/3 pass, `tests/visual-fix.mjs`,
   `tests/enemy-rig.mjs`, `tests/visual.mjs`, `tests/visual-day.mjs` all exit 0 with `__errors` empty;
-  temp generators/probe files removed; backup zip refreshed in `backups/`.
+  temp generators/probe files removed; backup zip refreshed in `backups/`; live on GitHub Pages.
 
 ## Still unverified / not done
 - Real-GPU frame rate (only SwiftShader software rendering measured).
