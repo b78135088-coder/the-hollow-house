@@ -12,6 +12,26 @@ export const ASSET_URLS = {
   static: base + 'assets/fbx/character/character_basic_pbr.fbx',
 };
 
+// Selectable enemy characters (main menu). Every file is the supplied FBX, unmodified.
+//   1 = the original boy (walk + dance). His catch jumpscare is the original close-up.
+//   2 = the man (walk + dance + kick). He kills with his kick when he gets close enough.
+// Character 2 is loaded lazily, only when it is selected, so the default boot stays unchanged.
+export const CHARACTERS = {
+  1: {
+    id: 1,
+    walk: ASSET_URLS.walk,
+    dance: ASSET_URLS.dance,
+  },
+  2: {
+    id: 2,
+    walk: base + 'assets/fbx/character2/walk_basic_pbr.fbx',
+    dance: base + 'assets/fbx/character2/human_000009_base.fbx',
+    kick: base + 'assets/fbx/character2/human_000018_base.fbx',
+  },
+};
+export const DEFAULT_CHARACTER = 1;
+export function characterDef(id) { return CHARACTERS[id] || CHARACTERS[DEFAULT_CHARACTER]; }
+
 function loadFBX(url) {
   return new Promise((resolve, reject) => loader.load(url, resolve, undefined, (e) => reject(new Error('Failed to load ' + url + ': ' + (e?.message || e)))));
 }
@@ -196,10 +216,13 @@ function prepareEnemyModel(root) {
   return info;
 }
 
-export async function loadEnemyAssets(onProgress = () => {}) {
+export async function loadEnemyAssets(onProgress = () => {}, characterId = DEFAULT_CHARACTER) {
+  const def = characterDef(characterId);
   const t0 = performance.now();
-  onProgress('Loading character rig…');
-  const [walkRoot, danceRoot] = await Promise.all([loadFBX(ASSET_URLS.walk), loadFBX(ASSET_URLS.dance)]);
+  onProgress(def.id === 1 ? 'Loading character rig…' : 'Loading second character…');
+  const jobs = [loadFBX(def.walk), loadFBX(def.dance)];
+  if (def.kick) jobs.push(loadFBX(def.kick));
+  const [walkRoot, danceRoot, kickRoot = null] = await Promise.all(jobs);
   const tLoad = performance.now() - t0;
   onProgress('Preparing animations…');
   const walkClipRaw = walkRoot.animations[0];
@@ -212,10 +235,23 @@ export async function loadEnemyAssets(onProgress = () => {}) {
   // Retarget dance clip onto walk rig (before scaling walkRoot so raw units match).
   const tR0 = performance.now();
   const retarget = retargetDance(walkRoot, danceRoot, walkClip, danceClipRaw, { fps: 30 });
-  const tRetarget = performance.now() - tR0;
   const danceClip = retarget.clip;
+
+  // Optional kick clip (character 2): retargeted the same way, keeping its authored forward lunge so
+  // the catch jumpscare can play the real kick. Only used for the catch, never for normal AI motion.
+  let kickClip = null, kickInfo = null;
+  if (kickRoot) {
+    const kickClipRaw = kickRoot.animations[0];
+    if (!kickClipRaw) throw new Error('FBX kick clip missing');
+    const kr = retargetDance(walkRoot, kickRoot, walkClip, kickClipRaw, { fps: 30 });
+    kickClip = kr.clip; kickClip.name = 'KickRetargeted';
+    kickInfo = { name: kickClipRaw.name, duration: kickClipRaw.duration, tracks: kickClipRaw.tracks.length, retargetedBones: kr.bones, frames: kr.frames, hipsName: kr.hipsName, hipsRatio: +kr.hipsRatio.toFixed(3) };
+    // free the kick source mesh; the retargeted clip is kept
+    kickRoot.traverse((o) => { if (o.isMesh) { o.geometry?.dispose?.(); } });
+  }
+  const tRetarget = performance.now() - tR0;
   const tM0 = performance.now();
-  onProgress('Preparing materials…');
+  onProgress(def.id === 1 ? 'Preparing materials…' : 'Preparing second character…');
 
   // Scale walk model to metres and upgrade materials.
   walkRoot.scale.setScalar(0.01);
@@ -224,8 +260,22 @@ export async function loadEnemyAssets(onProgress = () => {}) {
   const authoredMaterials = prepareEnemyModel(walkRoot);
 
   // Measure clip stats: base walk speed from raw root motion (only trust sensible values).
+  // FBX armature space is Z-up, so the walking direction is whichever hips axis travels the furthest
+  // (it is the local Y axis for both supplied rigs). The track values are in the armature's local
+  // units, so convert them to metres with the hips parent's world scale after the 0.01 model scale
+  // (the supplied rigs carry a x100 armature scale, so 1 raw unit = 1 m in the world).
   let baseWalkSpeed = 1.14;
   const posTracks = [];
+  walkRoot.updateMatrixWorld(true);
+  let rigScale = 1;
+  try {
+    let hipsBone = null;
+    walkRoot.traverse((o) => { if (!hipsBone && o.isBone && /hips/i.test(o.name)) hipsBone = o; });
+    if (hipsBone && hipsBone.parent) {
+      const ws = new THREE.Vector3(); hipsBone.parent.getWorldScale(ws);
+      rigScale = Math.max(Math.abs(ws.x), Math.abs(ws.y), Math.abs(ws.z)) || 1;
+    }
+  } catch (e) { /* keep 1 */ }
   try {
     for (const tr of walkClipRaw.tracks) {
       if (!tr.name.endsWith('.position')) continue;
@@ -233,17 +283,19 @@ export async function loadEnemyAssets(onProgress = () => {}) {
       const dx = v[(n - 1) * 3] - v[0], dy = v[(n - 1) * 3 + 1] - v[1], dz = v[(n - 1) * 3 + 2] - v[2];
       posTracks.push({ name: tr.name, start: [+v[0].toFixed(2), +v[1].toFixed(2), +v[2].toFixed(2)], end: [+v[(n - 1) * 3].toFixed(2), +v[(n - 1) * 3 + 1].toFixed(2), +v[(n - 1) * 3 + 2].toFixed(2)], moved: +Math.hypot(dx, dy, dz).toFixed(2) });
       if (/hips/i.test(tr.name)) {
-        const sp = Math.hypot(dx, dz) * 0.01 / walkClipRaw.duration;
+        const sp = Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) * rigScale / walkClipRaw.duration;
         if (sp > 0.3 && sp < 4) baseWalkSpeed = sp;
       }
     }
   } catch (e) { /* default */ }
 
   const meta = {
+    character: def.id,
     loadMs: Math.round(performance.now() - t0),
     timing: { load: Math.round(tLoad), retarget: Math.round(tRetarget), materials: Math.round(performance.now() - tM0) },
     walk: { name: walkClipRaw.name, duration: walkClipRaw.duration, tracks: walkClipRaw.tracks.length, stripped, hipsName, baseWalkSpeed: +baseWalkSpeed.toFixed(3) },
     dance: { name: danceClipRaw.name, duration: danceClipRaw.duration, tracks: danceClipRaw.tracks.length, retargetedBones: retarget.bones, frames: retarget.frames, hipsName: retarget.hipsName, hipsRatio: +retarget.hipsRatio.toFixed(3) },
+    kick: kickInfo,
     walkTrackNames: walkClipRaw.tracks.slice(0, 4).map((t) => t.name),
     authoredMaterials,
     posTracks,
@@ -251,7 +303,7 @@ export async function loadEnemyAssets(onProgress = () => {}) {
   // Dispose dance source to free memory; keep only retargeted clip.
   danceRoot.traverse((o) => { if (o.isMesh) { o.geometry?.dispose?.(); } });
   onProgress('Ready');
-  return { model: walkRoot, walkClip, danceClip, meta };
+  return { id: def.id, model: walkRoot, walkClip, danceClip, kickClip, meta };
 }
 
 // A lightweight non-skinned silhouette used only for the jumpscare close-up / menu if needed.

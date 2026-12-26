@@ -41,7 +41,7 @@ if (which === 'all' || which === 'day') {
   await pose(0.75, 0, 7.2, 0.75, 1.15, 4.0, 0.75, 0, 4.0, 0);
   console.log('day foyer:', JSON.stringify(await state()));
   await shot('rig-day-foyer');
-  await pose(-6.0, 0, 7.45, -8.4, 1.1, 5.0, -8.4, 0, 5.0, 0.7753);
+  await pose(-5.0, 0, 5.2, -8.2, 1.1, 5.2, -8.2, 0, 5.2, Math.PI / 2);
   console.log('day living:', JSON.stringify(await state()));
   await shot('rig-day-living');
 }

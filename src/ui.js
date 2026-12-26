@@ -49,6 +49,8 @@ export class UI {
     click('btn-gameover-menu', 'toMenu');
     click('btn-win-again', 'retry');
     click('btn-win-menu', 'toMenu');
+    click('char-1', 'selectChar', 1);
+    click('char-2', 'selectChar', 2);
     // sliders
     for (const [id, key] of [['set-master', 'master'], ['set-sfx', 'sfx'], ['set-music', 'music'], ['set-sens', 'sens'], ['set-bright', 'bright']]) {
       const el = $(id); if (!el) continue;
@@ -307,10 +309,40 @@ export class UI {
     $('win-stats').innerHTML = stats.map((s) => `<div class="stat"><div class="v">${s.v}</div><div class="k">${s.k}</div></div>`).join('');
     this.showScreen('win');
   }
-  showJumpscare(on) {
+  showJumpscare(on, kick = false) {
     const el = $('fx-jumpscare'); if (!el) return;
-    el.classList.toggle('hidden', !on); el.classList.toggle('on', !!on);
+    el.classList.toggle('hidden', !on); el.classList.toggle('on', !!on); el.classList.toggle('kick', !!on && !!kick);
+    if (!on) el.classList.remove('hit');
     $('fx-alert').className = on ? 'chase' : '';
+  }
+  setJumpscareHit(on) { const el = $('fx-jumpscare'); if (el) el.classList.toggle('hit', !!on); }
+
+  // ------------------------------------------------------------- character select (main menu)
+  // id: 1 (the Boy) or 2 (the Man). opts.loading shows progress, opts.status overrides the status
+  // line, opts.error marks a failed load. Purely visual: the game owns the actual selection.
+  setCharacter(id, opts = {}) {
+    const wrap = $('char-select');
+    const loading = !!opts.loading;
+    if (wrap) {
+      wrap.classList.toggle('loading', loading);
+      wrap.classList.toggle('error', !!opts.error);
+      wrap.dataset.selected = String(id);
+    }
+    for (const n of [1, 2]) {
+      const b = $('char-' + n); if (!b) continue;
+      const on = n === id;
+      b.classList.toggle('active', on);
+      b.classList.toggle('loading', on && loading);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    const st = $('char-status');
+    if (!st) return;
+    let text;
+    if (opts.error) text = opts.status || 'Could not load him — try again.';
+    else if (loading) text = opts.status || 'Loading…';
+    else if (opts.status) text = opts.status;
+    else text = id === 2 ? 'The Man — walks in and kicks.' : 'The Boy — his old close-up catch.';
+    st.textContent = text;
   }
   fade(on, ms = 550) {
     const el = $('fade'); if (!el) return Promise.resolve();

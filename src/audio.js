@@ -221,6 +221,12 @@ export class AudioEngine {
         this._tone({ freq: 1240, endFreq: 340, dur: 1.0, type: 'sawtooth', gain: 0.16, vibrato: 30 });
         this._tone({ freq: 61, endFreq: 30, dur: 1.5, type: 'sine', gain: 0.6 });
         break;
+      case 'kickHit': // boot connects: a heavy body thud and a short, bright crack
+        this._noiseBurst({ dur: 0.16, freq: 260, q: 0.7, gain: 0.9, type: 'lowpass' });
+        this._tone({ freq: 74, endFreq: 27, dur: 0.42, type: 'sine', gain: 0.8 });
+        this._tone({ freq: 150, endFreq: 52, dur: 0.2, type: 'sawtooth', gain: 0.42 });
+        this._noiseBurst({ dur: 0.05, freq: 2300, q: 0.9, gain: 0.36, type: 'highpass' });
+        break;
       case 'win':
         [220, 277, 330, 440, 554].forEach((f, i) => this._tone({ freq: f, dur: 1.6, type: 'triangle', gain: 0.12, delay: i * 0.22 }));
         this._noiseBurst({ dur: 2.2, freq: 300, q: 0.5, gain: 0.14, type: 'lowpass' });

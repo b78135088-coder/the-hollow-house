@@ -42,7 +42,7 @@ const enemyAt = async (x, y, z, yaw = 0) => G(([x, y, z, yaw]) => { const g = wi
 // Rooms without the enemy in frame (he waits out of sight in the boiler room)
 const NO_ENEMY = [-5.0, -3.0, -4.5];
 await view(0.75, 0, 7.3, 0.75, 1.35, 0.0, NO_ENEMY); await shot('day-foyer-door');
-await view(-6.0, 0, 7.45, -8.4, 1.1, 5.0, NO_ENEMY); await shot('day-living');
+await view(-5.0, 0, 5.2, -8.2, 1.1, 5.2, NO_ENEMY); await shot('day-living');
 await view(8.4, 0, 0.45, 8.4, 1.15, -5.4, NO_ENEMY); await shot('day-kitchen');
 await view(1.2, 3.2, 7.35, 1.2, 4.2, 1.5, NO_ENEMY); await shot('day-landing');
 await view(0.6, -3.0, 1.7, -1.4, -1.9, -5.0, NO_ENEMY); await shot('day-basement');
@@ -51,8 +51,8 @@ await view(5.6, 0, -14.6, 7.8, 1.7, -9.0, NO_ENEMY); await shot('day-yard-house'
 
 // Enemy in daylight: foyer, 3.2 m ahead, facing the player
 await view(0.75, 0, 7.2, 0.75, 1.15, 4.0, [0.75, 0, 4.0]); await enemyAt(0.75, 0, 4.0, 0); await page.waitForTimeout(500); await shot('day-enemy-foyer', true);
-// Enemy in daylight: living room, ~3.2 m ahead, facing the player (yaw = atan2(2.4, 2.45))
-await view(-6.0, 0, 7.45, -8.4, 1.1, 5.0, [-8.4, 0, 5.0]); await enemyAt(-8.4, 0, 5.0, 0.7753); await page.waitForTimeout(500); await shot('day-enemy-living', true);
+// Enemy in daylight: living room, 3.2 m ahead under the room bulb, facing the player (yaw = atan2(3.2, 0) = PI/2)
+await view(-5.0, 0, 5.2, -8.2, 1.1, 5.2, [-8.2, 0, 5.2]); await enemyAt(-8.2, 0, 5.2, Math.PI / 2); await page.waitForTimeout(500); await shot('day-enemy-living', true);
 // Enemy in daylight: basement hall, 3 m ahead in the open corridor
 await view(0.8, -3.0, 1.3, 0.8, -1.75, -1.7, [0.8, -3.0, -1.7]); await enemyAt(0.8, -3.0, -1.7, 0); await page.waitForTimeout(500); await shot('day-enemy-basement', true);
 

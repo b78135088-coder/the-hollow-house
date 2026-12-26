@@ -78,3 +78,5 @@ export const SPAWN = {
 };
 
 export const SAVE_KEY = 'hollow-house-settings-v1';
+// Main-menu enemy choice (1 = the original Boy, 2 = the Man with the kick). Read on boot.
+export const CHAR_KEY = 'hollow-house-character-v1';

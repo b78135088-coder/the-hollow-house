@@ -1,16 +1,17 @@
 # THE HOLLOW HOUSE
 
 A first-person Three.js horror escape game for desktop browsers. You wake in the foyer of a rotting house.
-A small boy in a burgundy tracksuit roams the three floors and the yard. Find the padlock key, enter the
-keypad code, pry off three planks, cut the alarm and unlock the front door with the master key — before
-your fifth night runs out.
+Pick who hunts you on the main menu: the Boy in a burgundy tracksuit, or the Man who walks in and kicks.
+Either one roams the three floors and the yard. Find the padlock key, enter the keypad code, pry off three
+planks, cut the alarm and unlock the front door with the master key — before your fifth night runs out.
 
 Everything in the house (geometry, textures, sounds, names, puzzle layout) is original and generated in
 code. The only external assets are the supplied FBX character files, which are used **unmodified**.
 
 **Play online:** <https://b78135088-coder.github.io/the-hollow-house/> — desktop browser with WebGL2
 (Chrome, Edge or Firefox). The first load streams about 110 MB of character FBX files, so give the loading
-screen a moment.
+screen a moment. The second hunter (the Man) is only downloaded the first time you pick him (~46 MB) and is
+cached for the rest of the session.
 
 ---
 
@@ -42,6 +43,7 @@ Pushing to `main` on GitHub automatically rebuilds `dist/` and deploys the game 
 `.github/workflows/deploy.yml` (asset URLs are relative, so the build works under the `/<repo>/` sub-path).
 
 Click **Tutorial**, **Easy** or **Daylight** on the main menu, click the house to capture the mouse, and play.
+Under **Choose your hunter** pick **The Boy** or **The Man** before starting (see *The two hunters* below).
 Press `Esc` to pause. When you first start, a black loading screen appears for ~20-40 s while the
 house is generated and the character FBX is parsed and its dance clip retargeted.
 
@@ -126,6 +128,25 @@ You can carry only one item in hand. The **Rusty Key** opens the garden door in 
   in every direction and any open notebook or keypad closed. Whatever was in your hand is dropped where you
   were caught, and he restarts from a far patrol point (over 9 m away). In Easy / Daylight the fifth catch
   ends the run; in Tutorial he never catches you.
+- **The two hunters (main menu selector):** both use the same enemy AI, senses, speeds and modes — only the
+  character on screen and the catch animation differ.
+  - **The Boy** (default) — the original fbx: walk clip + retargeted dance clip, and his old close-up catch
+    (the camera snaps to his face behind the original red-black jumpscare flash).
+  - **The Man** — `character2`: his own walk (`walk_basic_pbr.fbx`), dance (`human_000009_base.fbx`) and
+    kick (`human_000018_base.fbx`) clips, all from the supplied files unmodified. When he catches you he
+    steps in and kicks: the catch sequence spawns him 2.4 m ahead of you (shortened in 0.2 m steps, min
+    1.05 m, if a wall is behind him), plays the authored 1.5 s kick clip at full speed, and the boot lands
+    at 0.5 s — red hit flash, 0.16 m camera knockback with a small upward pop and roll, fov punch of −8,
+    light spike and a low kick thud. The rest of the clip holds in slow motion until 1.72 s, then the normal
+    respawn takes over. The overlay stays see-through during his kick so the kick is visible, with a soft
+    vignette and the red flash on impact.
+  - The choice is saved (`localStorage`) so the game remembers it next time. The Man is loaded lazily the
+    first time you pick him; his card shows a loading spinner and Start waits for him if needed. If he
+    cannot be loaded the game keeps the Boy with an error line and a toast, and the card can be clicked to
+    retry. The hunter can only be changed from the main menu.
+  - Both characters' FBX files are copied **unmodified** from the supplied packages; their authored
+    materials are never tinted, re-graded, swapped or edited, and the same true-tone lighting rig is used
+    for both.
 - The enemy is the supplied character exactly as authored. His FBX materials (`MeshPhongMaterial`, `model`,
   colour `#cccccc`, diffuse + normal map, shininess 25, specular `#cccccc`) are **not tinted, re-graded,
   swapped or touched**; only shadow/culling flags are set. Readability comes from scene lighting only.
@@ -147,9 +168,14 @@ You can carry only one item in hand. The **Rusty Key** opens the garden door in 
 | `12e08a14-...dafbcb.zip` -> `character/character_base.fbx` (also `_basic_pbr`, `_basic_shaded`) | Static character (not used at runtime) |
 | `12e08a14-...dafbcb (3).zip` -> `walk/walk_basic_pbr.fbx` (also `_base`, `_basic_shaded`) | **Rig + mesh + textures used for the enemy.** Walk clip `Armature|human_000089` (1.033 s, 52 bones). Its top-level hip forward motion is stripped at load so the game moves him. |
 | `base.fbx` -> `dance/dance_base.fbx` | **Dance clip only** (`Armature|human_000010`, 15.2 s). It has a taller, untextured, differently shaped mesh, so the clip is retargeted at load onto the walk rig (world-space rest-pose deltas) and the dance mesh is discarded. |
+| `character2/...zip` -> `character2/walk_basic_pbr.fbx` | **Character 2 (the Man)** — rig + mesh + textures, walk clip `Armature|human_000089` (1.033 s). Its hips track travels 1.534 m per cycle, measured at load as 1.485 m/s for walk playback. |
+| `character2/...zip` -> `character2/human_000009_base.fbx` | Character 2's **dance clip only** (`Armature|human_000009`), retargeted at load onto his walk rig (`DanceRetargeted`). |
+| `character2/...zip` -> `character2/human_000018_base.fbx` | Character 2's **catch kick clip only** (`Armature|human_000018`, 1.5 s), retargeted at load onto his walk rig (`KickRetargeted`, 52 bones) and played once at catch time. |
 
 There is **no run clip** in any package. `preview.html` (`npm run dev` then `/preview.html`) shows the three
-models side by side for comparison; original zips and `base.fbx` in the project root were never modified.
+models from the original packages side by side for comparison; original zips, `base.fbx` and the supplied
+`character2/` folder in the project root were never modified. The menu portraits `public/assets/ui/enemy-1.png`
+and `enemy-2.png` are static renders of the two hunters for the selector cards.
 
 ## Project layout
 
@@ -164,12 +190,14 @@ src/physics.js        floorAt, capsule movement, colliders, stairs
 src/nav.js            nav grid builder, A*, LOS, portals, disconnected-pocket pruning
 src/player.js         first-person controller, camera, torch, hiding camera
 src/enemy.js          enemy FSM, senses, path following, animation playback, dance
-src/assets.js         FBX loading, root-motion strip, dance retarget, authored-material preservation
+src/assets.js         FBX loading, root-motion strip, dance/kick retarget, authored-material preservation, both hunters
 src/audio.js          WebAudio procedural SFX / ambience / positional sound
-src/ui.js             DOM UI controller
-src/game.js           orchestration: day cycle, interactions, puzzles, settings, debug API
+src/ui.js             DOM UI controller (menu, hunter selector, HUD, overlays)
+src/game.js           orchestration: day cycle, hunter choice, interactions, puzzles, settings, debug API
 src/main.js           entry point, error reporting (window.__errors, window.__bootError)
-tests/                logic, probe, smoke, e2e and visual QA scripts
+public/assets/fbx/    unmodified FBX copies: walk/dance/character/ (the Boy) and character2/ (the Man)
+public/assets/ui/     enemy-1.png / enemy-2.png menu portraits for the hunter selector
+tests/                logic, character, probe, smoke, e2e and visual QA scripts
 screenshots/          QA screenshots and reports (local, not committed)
 .github/workflows/    deploy.yml — builds and publishes to GitHub Pages on push to main
 PLAN.md, PROGRESS.md  working plan and progress log
@@ -182,6 +210,7 @@ With the dev server running on `http://127.0.0.1:5173`:
 ```bash
 npm run test:logic    # Node-only: layout solvability (400 seeds), nav connectivity, config invariants (35 checks)
 npm run test:e2e      # headless Chrome playthrough, incl. Daylight, respawn & pursuit -> screenshots/e2e-report.json (94 checks)
+npm run test:character # character selector, lazy load, persistence, failure fallback, the Man's dance + kick catch (35 checks)
 node tests/check-extra.mjs # enemy opens doors, walk anim rate follows speed, garden door + yard
 node tests/visual.mjs # enemy/room screenshots (night) -> screenshots/visual-*.png
 node tests/visual-day.mjs # Daylight mode screenshots -> screenshots/day-*.png
@@ -200,6 +229,9 @@ Launch flags and Chrome path are at the top of each test (`C:/Program Files/Goog
   target on an 8 GB PC is unverified.
 - Modes are Tutorial, Easy and Daylight — there is no Normal/Hard difficulty, as requested.
 - Chase uses the walk clip sped up because no run clip was supplied.
+- The Man (character 2) is loaded on demand (about 46 MB of FBX): first pick in a browser without a warm
+  cache takes a few seconds on a normal connection. Under SwiftShader software rendering the headless tests
+  see ~20-50 s for that first load; a spinning loader on his card shows it is working.
 - Procedural audio was exercised through the game logic but not listened to by a human.
 - Pointer-lock mouse look was exercised through code paths/keys, not by hand with a physical mouse.
 - The yard is a player-only area (reached with the Rusty Key); the garden door is enemy-blocked by design, so he

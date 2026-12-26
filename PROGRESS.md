@@ -92,6 +92,29 @@ Status legend: [ ] not started, [~] in progress, [x] done and tested.
   spots clear and walkable in 4 directions, player walks straight away after a catch, notebook case too).
 - `debugInfo()` carries no room name; QA scripts rely on positions and `debugRespawns()`.
 
+## Update: main-menu hunter selector (the Man / character 2)
+- [x] `public/assets/fbx/character2/` copies (walk_basic_pbr.fbx, human_000009_base.fbx, human_000018_base.fbx) and
+  menu portraits `public/assets/ui/enemy-1.png` / `enemy-2.png`; supplied `character2/` source zips untouched and
+  ignored by git. Unused `public/.../character2/walk_base.fbx` copy removed.
+- [x] `CHARACTERS` / `DEFAULT_CHARACTER` / `CHAR_KEY` config; character 2 is lazy-loaded on first pick and cached;
+  saved choice in `localStorage` boots with background load and `startGame` awaits any pending load; failed load
+  falls back to the Boy with an error line + toast and allows retry; newer clicks cancel older pending picks.
+- [x] `Enemy.setCharacter()` swaps model/mixer/actions on the same enemy without touching AI state; char 2 gets
+  walk + retargeted dance + retargeted kick clips (`KickRetargeted`, 52 bones, 1.5 s, play once + clamp).
+- [x] Walk speed measured from raw hips travel scaled by the rig scale: Boy 1.14 m/s (unchanged), Man 1.485 m/s
+  (was falling back to 1.14 before the rig-scale fix).
+- [x] Kick catch: spawns 2.4 m ahead along player forward (shortened by 0.2 m steps to min 1.05 m if blocked),
+  full-speed clip to impact at 0.5 s, then slow-motion hold (0.07x) to 1.72 s; impact = `hit` red flash, 0.16 m
+  camera knockback + 0.05 m up, roll ~0.1, fov −8, light spike, `kickHit` thud, `hurtFlash`. Scene-through
+  `#fx-jumpscare.kick` overlay (vignette, red flash on hit) so the kick is actually visible; Boy's close-up
+  catch and opaque flash unchanged (`info.kick=false`).
+- [x] Menu selector UI: `#char-select` panel above the note (amber active card, spinner, status line, error line),
+  responsive ≤900 px (panel on top, note hidden), fits 1280×720, 900×700, 1280×600 and 390×844 in headless QA.
+- [x] `tests/character.mjs` (`npm run test:character`, 35 checks): default Boy, menu layout/responsive, Man lazy
+  load, clip/meta checks, cached switching, Easy dance + kick timeline + respawn, reload persistence with Start
+  waiting for the load, failure fallback + retry. `debugInfo` adds `character`, `characterLoaded`, `catchSeq`,
+  `enemy.kicking`, `enemy.hasKick`; e2e stays at 94/94 with `hasKick:false` for the default Boy.
+
 ## Session log
 - Phase 0 completed; START received. User notes: no run clip, only walk; dance mesh differs from walk character.
 - Implemented all modules, wrote tests, ran headless smoke + probe, then full E2E.
@@ -118,7 +141,14 @@ Status legend: [ ] not started, [~] in progress, [x] done and tested.
   `npm run test:e2e` 94/94 pass, `tests/check-extra.mjs` 3/3 pass, `tests/visual-fix.mjs`,
   `tests/enemy-rig.mjs`, `tests/visual.mjs`, `tests/visual-day.mjs` all exit 0 with `__errors` empty;
   temp generators/probe files removed; backup zip refreshed in `backups/`; live on GitHub Pages.
+- Update (other model paused): add main-menu character selection between the original Boy and the supplied
+  `character2` Man (walk / dance / kick, kick kills on catch), keep everything else as updated, publish to
+  GitHub. Completed character selector + lazy load + persistence + kick catch sequence; fixed walk-speed
+  measurement for the Man's larger hips track; made the kick overlay see-through so the authored kick is
+  visible; headless QA + full regression green; build, docs, backup and Pages deploy refreshed.
 
 ## Still unverified / not done
 - Real-GPU frame rate (only SwiftShader software rendering measured).
 - Human listening test of procedural audio; physical mouse pointer-lock feel.
+- The Man's kick was verified through deterministic headless frames (`screenshots/_qa-kick2-*.png`) and timing
+  assertions, not played by hand on a real GPU.

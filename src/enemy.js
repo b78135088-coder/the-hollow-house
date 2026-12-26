@@ -16,23 +16,10 @@ const CATCH_DIST = 0.95;
 export class Enemy {
   constructor(game, assets) {
     this.game = game;
-    this.meta = assets.meta;
     this.group = new THREE.Group(); this.group.name = 'Enemy';
-    this.model = assets.model;
     this.modelYawOffset = 0;
-    this.model.rotation.y = this.modelYawOffset;
-    this.group.add(this.model);
     game.scene.add(this.group);
-    this.mixer = new THREE.AnimationMixer(this.model);
-    this.walkAction = this.mixer.clipAction(assets.walkClip);
-    this.danceAction = this.mixer.clipAction(assets.danceClip);
-    this.walkAction.play(); this.danceAction.play();
-    this.danceAction.weight = 0; this.walkAction.weight = 1;
-    this.danceAction.timeScale = 1;
-    this.walkAction.timeScale = 1;
-    this.animMode = 'walk';
-    this.baseWalkSpeed = this.meta.walk.baseWalkSpeed || 1.14;
-    this.blend = 0; // 0 walk, 1 dance
+    this._bindCharacter(assets);
     this.pos = new THREE.Vector3(); this.yaw = 0; this.speed = 0; this.targetSpeed = 0;
     this.state = 'PATROL'; this.stateTime = 0; this.prevState = '';
     this.path = null; this.pathIndex = 0; this.goal = null; this.repathTimer = 0;
@@ -50,8 +37,41 @@ export class Enemy {
     this.debugForceState = null;
   }
 
+  // ------------------------------------------------------------- character model
+  // Attach a character's model + clips (the original Boy at construction, or the Man when selected).
+  // Swapping characters only touches the model, mixer and actions; AI state and position are untouched.
+  _bindCharacter(assets) {
+    if (this.mixer) { this.mixer.stopAllAction(); if (this.model) this.mixer.uncacheRoot(this.model); }
+    if (this.model && this.model.parent) this.model.parent.remove(this.model);
+    this.assets = assets;
+    this.meta = assets.meta;
+    this.model = assets.model;
+    this.model.rotation.set(0, this.modelYawOffset, 0);
+    this.group.add(this.model);
+    this.mixer = new THREE.AnimationMixer(this.model);
+    this.walkAction = this.mixer.clipAction(assets.walkClip);
+    this.danceAction = this.mixer.clipAction(assets.danceClip);
+    this.walkAction.play(); this.danceAction.play();
+    this.danceAction.weight = 0; this.walkAction.weight = 1;
+    this.danceAction.timeScale = 1;
+    this.walkAction.timeScale = 1;
+    // Optional catch-kick clip (character 2). Driven manually only during the caught sequence.
+    this.kickAction = assets.kickClip ? this.mixer.clipAction(assets.kickClip) : null;
+    this.kickDuration = assets.kickClip ? assets.kickClip.duration : 0;
+    if (this.kickAction) { this.kickAction.setLoop(THREE.LoopOnce, 1); this.kickAction.clampWhenFinished = true; }
+    this.kicking = false;
+    this.animMode = 'walk';
+    this.baseWalkSpeed = this.meta.walk.baseWalkSpeed || 1.14;
+    this.blend = 0; // 0 walk, 1 dance
+  }
+  setCharacter(assets) {
+    if (!assets || assets === this.assets) return;
+    this._bindCharacter(assets);
+  }
+
   get forward() { return new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
   get eyePos() { return new THREE.Vector3(this.pos.x, this.pos.y + 1.6, this.pos.z); }
+  get hasKick() { return !!this.kickAction; }
   isBlind() { return this.state === 'DANCE' || this.grace > 0; }
 
   reset(spawn, modeDef) {
@@ -63,6 +83,7 @@ export class Enemy {
     this.hasLastKnown = false; this.lostTimer = 0; this.awareness = 0; this.danceCount = 0;
     this.chaseTimer = 0; this.chaseBest = 99;
     this.blend = 0; this.animMode = 'walk'; this.danceAction.weight = 0; this.walkAction.weight = 1;
+    this.kicking = false; if (this.kickAction) { this.kickAction.stop(); this.kickAction.weight = 0; }
     this.danceAction.stop(); this.walkAction.reset().play();
     this.group.position.copy(this.pos); this.group.rotation.y = this.yaw;
     this._setState('PATROL');
@@ -244,8 +265,36 @@ export class Enemy {
   }
   _switchAnim(mode) { if (this.animMode !== mode) { this.animMode = mode; } }
 
+  // ------------------------------------------------------------- kick (character 2 catch)
+  // Plays the authored kick clip from the top, on its own, until stopKick()/reset().
+  startKick() {
+    if (!this.kickAction) return false;
+    this.kicking = true; this.animMode = 'kick';
+    this.blend = 0; this.speed = 0; this.targetSpeed = 0;
+    this.walkAction.stop(); this.walkAction.weight = 0;
+    this.danceAction.stop(); this.danceAction.weight = 0;
+    this.kickAction.reset(); this.kickAction.weight = 1; this.kickAction.timeScale = 1; this.kickAction.play();
+    return true;
+  }
+  // Advance the kick by dt (call with the same dt the frame uses). Returns the clip time.
+  stepKick(dt, timeScale = 1) {
+    if (!this.kickAction) return 0;
+    this.kickAction.timeScale = timeScale;
+    this.mixer.update(dt);
+    return this.kickAction.time;
+  }
+  stopKick() {
+    if (!this.kickAction || !this.kicking) return;
+    this.kicking = false; this.animMode = 'walk';
+    this.kickAction.stop(); this.kickAction.weight = 0;
+    this.danceAction.stop(); this.danceAction.weight = 0;
+    this.walkAction.reset(); this.walkAction.weight = 1; this.walkAction.play();
+    this.blend = 0;
+  }
+
   // ------------------------------------------------------------- main update
   update(dt) {
+    if (this.kicking) return; // the catch kick owns the rig until stopKick()/reset()
     this.stateTime += dt; this.repathTimer -= dt;
     const p = this.game.player, mode = this.modeDef;
     const dx = p.pos.x - this.pos.x, dz = p.pos.z - this.pos.z, dy = p.pos.y - this.pos.y;
@@ -500,6 +549,7 @@ export class Enemy {
   }
 
   _applyAnim(dt) {
+    if (this.kicking) return;
     // Smooth speed toward target
     this.speed += (this.targetSpeed - this.speed) * Math.min(1, dt * 8);
     const moving = this.speed > 0.12;

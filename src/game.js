@@ -1,6 +1,6 @@
 // THE HOLLOW HOUSE — game orchestration: modes, day cycle, puzzles, interactions, UI glue, settings.
 import * as THREE from 'three';
-import { MODES, PLAYER, DEVICE, ITEMS, LORE_NOTES, MAIN_STEPS, TUTORIAL_STEPS, SPAWN, SAVE_KEY } from './config.js';
+import { MODES, PLAYER, DEVICE, ITEMS, LORE_NOTES, MAIN_STEPS, TUTORIAL_STEPS, SPAWN, SAVE_KEY, CHAR_KEY } from './config.js';
 import { ROOMS, DOORS, WALLS, CONTAINERS, HIDING_SPOTS, TRAPS, PATROL_POINTS, LEVEL_Y, STAIRS, levelY, roomAt, wallOpenings, generateLayout } from './layout.js';
 import { House } from './house.js';
 import { floorAt, floorLevel, moveCapsule, circleHits } from './physics.js';
@@ -9,9 +9,12 @@ import { Player } from './player.js';
 import { Enemy } from './enemy.js';
 import { AudioEngine } from './audio.js';
 import { UI } from './ui.js';
-import { loadEnemyAssets } from './assets.js';
+import { loadEnemyAssets, CHARACTERS, DEFAULT_CHARACTER, characterDef } from './assets.js';
 
 const DEFAULT_SETTINGS = { master: 0.85, sfx: 0.9, music: 0.75, sens: 2.2, bright: 1.0, quality: 'high' };
+// Character 2 catch (the kick): the man steps in from a short run-up, kicks the camera at K.impact,
+// then the kick continues in slow motion for the rest of the sequence.
+const KICK_SEQ = { startDist: 2.4, lookY: 1.36, impact: 0.5, holdScale: 0.07, total: 1.72 };
 const EMPTY_KEYS = new Set();
 const CREAK_BOARDS = [
   // Expanded 24 x 18 m plan: creak boards spread along the main walking lanes of all three floors.
@@ -41,6 +44,8 @@ export class Game {
     this.elapsed = 0; this.last = 0; this.fps = 60; this.frameCount = 0;
     this.pointerLocked = false; this.ignoreUnlock = false;
     this.enemyReady = false; this.ready = false;
+    // Chosen enemy character (main menu). Assets for the alternate character load lazily.
+    this.selectedChar = DEFAULT_CHARACTER; this.charAssets = {}; this.charLoads = {}; this._enemyAssets = null;
     this.rng = Math.random;
     this.debug = { godMode: false, aiPaused: false };
     this.catchInfo = null; this.interact = null; this.playerStun = 0; this.hurtFlash = 0;
@@ -80,11 +85,13 @@ export class Game {
       this.ui.setLoading(0.5, 'Waking what walks the halls…'); await nextFrame();
       const assets = await loadEnemyAssets((msg) => this.ui.setLoading(0.62, msg));
       this.assets = assets;
+      this.charAssets = { [DEFAULT_CHARACTER]: assets };
       mark('assets');
       this.player = new Player(this.camera, this.scene);
       this.player.onStep = (info) => this._onPlayerStep(info);
       this._buildViewModel();
       this.enemy = new Enemy(this, assets);
+      this._enemyAssets = assets;
       this.enemy.group.visible = false;
       this.ui.setLoading(0.8, 'Learning every hallway…'); await nextFrame();
       this.nav = new NavGraph(this.house.staticColliders, 1.72);
@@ -94,9 +101,12 @@ export class Game {
       mark('settings');
       this.ready = true;
       this.last = performance.now();
+      this._loadCharacterPref();
       this._enterMenu(true);
       requestAnimationFrame((t) => this._loop(t));
       this.ui.setLoading(1, 'Ready');
+      // A previously chosen second character starts loading in the background right away.
+      if (this.selectedChar !== DEFAULT_CHARACTER) this.selectCharacter(this.selectedChar, { silent: true });
     } catch (err) {
       console.error(err);
       this.ui.showFatal((err && err.stack) || String(err));
@@ -108,6 +118,61 @@ export class Game {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / Math.max(1, h); this.camera.updateProjectionMatrix();
     if (this.passRT) { const pr = this.renderer.getPixelRatio(); this.passRT.setSize(Math.max(2, Math.round(w * pr)), Math.max(2, Math.round(h * pr))); }
+  }
+
+  // ====================================================================== enemy character choice
+  // The first character's assets are loaded during boot (the original fast path). The second
+  // character is loaded lazily the first time it is picked, then cached for the rest of the session.
+  _loadCharacterPref() {
+    let id = DEFAULT_CHARACTER;
+    try { const raw = Number(localStorage.getItem(CHAR_KEY)); if (CHARACTERS[raw]) id = raw; } catch (e) { /* ignore */ }
+    this.selectedChar = id;
+  }
+  _saveCharacterPref() { try { localStorage.setItem(CHAR_KEY, String(this.selectedChar)); } catch (e) { /* ignore */ } }
+  _applyCharacter(assets) {
+    if (!assets || !this.enemy) return;
+    if (this._enemyAssets !== assets) { this.enemy.setCharacter(assets); this._enemyAssets = assets; }
+  }
+  _ensureCharacter(n) {
+    if (this.charAssets[n]) return Promise.resolve(this.charAssets[n]);
+    if (this.charLoads[n]) return this.charLoads[n];
+    const p = loadEnemyAssets((msg) => {
+      if (this.selectedChar === n && this.state === 'menu') this.ui.setCharacter(n, { loading: true, status: msg });
+    }, n).then((assets) => { this.charAssets[n] = assets; return assets; })
+      .catch((err) => { delete this.charLoads[n]; throw err; });
+    this.charLoads[n] = p;
+    return p;
+  }
+  async selectCharacter(id, opts = {}) {
+    const def = characterDef(Number(id));
+    const n = def.id;
+    if (!CHARACTERS[n] || !this.ready) return false;
+    if (this.state !== 'menu') return false; // the hunter can only be switched from the main menu
+    if (!(opts.silent && this.selectedChar === n)) { this.selectedChar = n; this._saveCharacterPref(); }
+    const cached = this.charAssets[n];
+    if (cached) {
+      this._applyCharacter(cached);
+      this.ui.setCharacter(n, { loading: false });
+      return true;
+    }
+    this.ui.setCharacter(n, { loading: true, status: n === 2 ? 'Loading the Man…' : 'Loading the Boy…' });
+    try {
+      const assets = await this._ensureCharacter(n);
+      if (this.selectedChar !== n) return true; // a newer choice took over while this one loaded
+      this._applyCharacter(assets);
+      this.ui.setCharacter(n, { loading: false });
+      return true;
+    } catch (err) {
+      console.error('Character ' + n + ' failed to load', err);
+      if (this.selectedChar !== n) return false;
+      this.lastCharError = String((err && err.message) || err);
+      this.selectedChar = DEFAULT_CHARACTER; this._saveCharacterPref();
+      const fallback = this.charAssets[DEFAULT_CHARACTER];
+      if (fallback) this._applyCharacter(fallback);
+      this.ui.setCharacter(DEFAULT_CHARACTER, { loading: false, error: true, status: 'Could not load him — keeping the Boy. Click the Man to retry.' });
+      if (!opts.silent) this.ui.toast('The second hunter failed to load. Keeping the Boy.', 'bad', 3600);
+      return false;
+    }
   }
 
   // ====================================================================== settings
@@ -224,6 +289,7 @@ export class Game {
     const ui = this.ui;
     ui.on('uiSound', () => { this.audio.init(); this.audio.play('ui'); });
     ui.on('startMode', (m) => this.startGame(m));
+    ui.on('selectChar', (id) => this.selectCharacter(id));
     ui.on('openSettings', (from) => { this.audio.init(); this.ui.openSettings(from); });
     ui.on('closeSettings', () => { this.ui.closeSettings(); if (this.state === 'playing') this._lockPointer(); });
     ui.on('settingsDefaults', () => { this.settings = { ...DEFAULT_SETTINGS }; this.ui.applySettingsToControls(this.settings); this._applySettings(true); });
@@ -258,6 +324,9 @@ export class Game {
     this.camera.fov = 58; this.camera.updateProjectionMatrix();
     this.audio.setEnemyState({ pos: { x: 0, y: -20, z: 0 }, state: 'MENU', speed: 0, dist: 99, threat: 0 });
     this._menuT = 0; this.menuCamInit = false;
+    if (this.enemy && this.enemy.kicking) this.enemy.stopKick();
+    this.catchInfo = null; this._restoreEnemyTransform();
+    this.ui.setCharacter(this.selectedChar, { loading: !this.charAssets[this.selectedChar] });
     this.ui.fade(false, 350);
     void first;
   }
@@ -327,8 +396,29 @@ export class Game {
     if (document.body) document.body.classList.toggle('daylight', on);
   }
 
-  startGame(modeId) {
+  async startGame(modeId) {
     if (!this.ready) return;
+    const token = (this._startToken = (this._startToken || 0) + 1);
+    let assets = this.charAssets[this.selectedChar];
+    if (!assets) {
+      const want = this.selectedChar;
+      this.ui.setCharacter(want, { loading: true, status: want === 2 ? 'Loading the Man…' : 'Loading the Boy…' });
+      try { assets = await this._ensureCharacter(want); } catch (e) { console.error(e); assets = null; }
+      if (token !== this._startToken) return; // a newer start click superseded this one
+      if (this.selectedChar !== want) {
+        assets = this.charAssets[this.selectedChar];
+        if (!assets) return; // the newly chosen hunter is still loading; wait for its click
+      } else if (!assets) {
+        // The alternate character failed to load: fall back to the original so a game can always start.
+        this.selectedChar = DEFAULT_CHARACTER; this._saveCharacterPref();
+        assets = this.charAssets[DEFAULT_CHARACTER];
+        if (!assets) return;
+        this.ui.setCharacter(DEFAULT_CHARACTER, { loading: false, status: 'Could not load that hunter — keeping the Boy.' });
+        this.ui.toast('The second character failed to load. Keeping the Boy.', 'bad', 3600);
+      }
+    }
+    this.ui.setCharacter(this.selectedChar, { loading: false });
+    this._applyCharacter(assets);
     this.audio.init(); this.audio.resume();
     this.modeId = MODES[modeId] ? modeId : 'easy';
     this.mode = MODES[this.modeId];
@@ -1326,23 +1416,58 @@ export class Game {
 
   _startJumpscare() {
     const cam = this.camera, e = this.enemy, p = this.player;
-    this.ui.showJumpscare(true);
+    const info = this.catchInfo;
+    const kick = !!(info && e.hasKick);
+    // Character 2's catch lets the scene show through the overlay (the kick is the scare);
+    // character 1 keeps the original opaque red-black flash.
+    this.ui.showJumpscare(true, kick);
+    this.ui.setJumpscareHit(false);
     const fwd = p.forwardVector(this._jsFwd || (this._jsFwd = new THREE.Vector3()));
     // save the enemy's world transform so he can be put back afterwards
     this._jsSaved = { pos: e.group.position.clone(), yaw: e.group.rotation.y };
     const fx = fwd.x, fz = fwd.z, fl = Math.hypot(fx, fz) || 1;
     const nx = fx / fl, nz = fz / fl;
-    const ex = cam.position.x + nx * 0.92, ez = cam.position.z + nz * 0.92;
+    // Character 2 (the Man) kicks: he starts a couple of metres out so the authored lunge brings the
+    // boot into frame. If a wall is right in front of the player, shorten the run-up so he never
+    // spawns inside geometry (the kick still connects, just closer).
+    let dist = 0.92;
+    if (kick) {
+      dist = KICK_SEQ.startDist;
+      const gy0 = p.pos.y;
+      const blockedAt = (d) => {
+        const x = cam.position.x + nx * d, z = cam.position.z + nz * d;
+        return !!(circleHits(x, z, gy0, 1.78, 0.26, this.house.activeColliders) || !floorAt(x, z, gy0 + 0.4));
+      };
+      while (dist > 1.05 && blockedAt(dist)) dist -= 0.2;
+    }
+    const ex = cam.position.x + nx * dist, ez = cam.position.z + nz * dist;
     const gy = p.pos.y + (p.crouched ? 0.0 : 0.0);
     e.group.position.set(ex, gy, ez);
     e.group.rotation.y = Math.atan2(-nx, -nz);
     if (e.model) e.model.rotation.set(0, e.modelYawOffset, 0);
     e.group.visible = true;
-    // make sure the walk pose is showing (not mid-dance)
-    e.blend = 0; e.animMode = 'walk';
     if (this.jsLight) { this.jsLight.visible = true; this.jsLight.position.set(cam.position.x + nx * 0.55, cam.position.y + 0.5, cam.position.z + nz * 0.55); this.jsLight.intensity = 1.5; }
     this._jsYaw = Math.atan2(-nx, -nz) + Math.PI;
-    this._jsPos = new THREE.Vector3(ex, gy + 1.62, ez);
+    this.jsShake = 0;
+    if (kick) {
+      this._jsPos = new THREE.Vector3(ex, gy + KICK_SEQ.lookY, ez);
+      this._jsCamBase = cam.position.clone(); this._jsBaseFov = cam.fov;
+      this._jsDirX = nx; this._jsDirZ = nz; this._kickDist = dist;
+      if (info) { info.kick = true; info.impacted = false; }
+      e.startKick();
+    } else {
+      if (info) info.kick = false;
+      // make sure the walk pose is showing (not mid-dance)
+      e.blend = 0; e.animMode = 'walk';
+      this._jsPos = new THREE.Vector3(ex, gy + 1.62, ez);
+    }
+  }
+
+  // The boot lands: red hit flash, heavy light spike, thud and camera knock.
+  _applyKickImpact() {
+    this.hurtFlash = 1.0;
+    this.ui.setJumpscareHit(true);
+    this.audio.play('kickHit');
     this.jsShake = 0;
   }
 
@@ -1350,6 +1475,7 @@ export class Game {
     const info = this.catchInfo; if (!info) { this.state = 'playing'; return; }
     info.time += dt;
     const cam = this.camera, t = info.time;
+    if (info.kick) return this._stepCaughtKick(dt, info);
     // lunge + shake: camera snaps toward his face and judders
     const target = this._jsPos || new THREE.Vector3();
     const shake = 0.035 * Math.max(0, 1.1 - t * 0.6);
@@ -1364,10 +1490,51 @@ export class Game {
     if (t >= 1.18) this._afterCaught();
   }
 
+  // Character 2 catch: he steps in and kicks. The authored clip plays at full speed until the boot
+  // reaches the camera (K.impact), then holds in slow motion for the rest of the sequence.
+  _stepCaughtKick(dt, info) {
+    const K = KICK_SEQ, cam = this.camera, e = this.enemy, t = info.time;
+    const target = this._jsPos || (this._jsPos = new THREE.Vector3());
+    const base = this._jsCamBase || cam.position;
+    if (e && e.kicking) e.stepKick(dt, t < K.impact ? 1 : K.holdScale);
+    if (!info.impacted && t >= K.impact) { info.impacted = true; this._applyKickImpact(); }
+    const since = t - K.impact;
+    const hit = since < 0 ? 0 : Math.min(1, since / 0.11);              // sharp knock ramp after the boot lands
+    const follow = since < 0 ? 0 : Math.exp(-since * 2.4);              // decaying judder afterwards
+    const shakeAmt = since < 0 ? 0.003 + 0.007 * (t / K.impact) : 0.04 * follow + 0.002;
+    this.jsShake += dt * (since < 0 ? 44 : 82);
+    const sx = Math.sin(this.jsShake * 1.7) * shakeAmt, sy = Math.cos(this.jsShake * 2.3) * shakeAmt;
+    cam.position.copy(base);
+    cam.position.x += -this._jsDirX * 0.16 * hit + sx;
+    cam.position.z += -this._jsDirZ * 0.16 * hit;
+    cam.position.y += 0.05 * hit + sy;
+    const jx = Math.sin(this.jsShake * 1.3) * 0.018, jy = Math.cos(this.jsShake * 1.1) * 0.018;
+    cam.lookAt(target.x + jx, target.y + jy - 0.06 * hit, target.z);
+    cam.rotateZ(0.1 * hit * Math.exp(-Math.max(0, since) * 1.5) + Math.sin(this.jsShake * 0.9) * shakeAmt * 0.5);
+    if (this._jsBaseFov !== undefined) {
+      const fov = this._jsBaseFov - 8 * Math.min(1, Math.max(0, since) / 0.12);
+      if (Math.abs(cam.fov - fov) > 0.001) { cam.fov = fov; cam.updateProjectionMatrix(); }
+    }
+    if (this.jsLight) {
+      const flick = 0.82 + 0.18 * Math.abs(Math.sin(this.jsShake * 1.4));
+      const baseI = since < 0 ? 1.25 + 0.55 * (t / K.impact) : 1.5 + 2.3 * Math.exp(-since * 5.0);
+      this.jsLight.intensity = baseI * flick;
+    }
+    this.house.update(dt, this.elapsed + t);
+    this._updateViewModel(dt);
+    if (t >= K.total) this._afterCaught();
+  }
+
   _restoreEnemyTransform() {
     const e = this.enemy, s = this._jsSaved;
+    if (e && e.kicking) e.stopKick();
     if (e && s) { e.group.position.copy(s.pos); e.group.rotation.y = s.yaw; }
-    this._jsSaved = null; this._jsPos = null;
+    this._jsSaved = null; this._jsPos = null; this._jsCamBase = null;
+    if (this._jsBaseFov !== undefined) {
+      if (this.camera) { this.camera.fov = this._jsBaseFov; this.camera.updateProjectionMatrix(); }
+      this._jsBaseFov = undefined;
+    }
+    this.ui.setJumpscareHit(false);
     if (this.jsLight) { this.jsLight.visible = false; this.jsLight.intensity = 0; }
   }
 
@@ -1636,16 +1803,19 @@ export class Game {
   }
   debugRespawns() { return SPAWN.respawns; }
 
+  debugSelectChar(id) { return this.selectCharacter(id); }
   debugInfo() {
     const p = this.player, e = this.enemy;
     return {
       state: this.state, mode: this.modeId, day: this.caughtCount + 1, caught: this.caughtCount,
+      character: this.selectedChar, characterLoaded: !!this.charAssets[this.selectedChar],
+      catchSeq: this.catchInfo ? { time: +this.catchInfo.time.toFixed(2), kick: !!this.catchInfo.kick, impacted: !!this.catchInfo.impacted } : null,
       hand: this.hand, deviceUsesLeft: this.deviceUsesLeft === Infinity ? 'inf' : this.deviceUsesLeft,
       doorUnlocked: this.doorUnlocked, padlockOn: this.padlockOn, keypadUnlocked: this.keypadUnlocked,
       planksLeft: this.planksLeft, alarmOn: this.alarmOn, masterUnlocked: this.masterUnlocked,
       code: this.code || '', clues: (this.clues || []).map((c) => c.id), notes: (this.notes || []).length,
       player: { x: +p.pos.x.toFixed(2), y: +p.pos.y.toFixed(2), z: +p.pos.z.toFixed(2), yaw: +p.yaw.toFixed(2), hiding: p.hiding, torch: p.torchOn, crouched: p.crouched, floor: p.floor, daylight: this.isDayMode() },
-      enemy: { x: +e.pos.x.toFixed(2), y: +e.pos.y.toFixed(2), z: +e.pos.z.toFixed(2), state: e.state, speed: +e.speed.toFixed(2), dist: +e.distToPlayer.toFixed(2), grace: +e.grace.toFixed(2), danceTimer: +e.danceTimer.toFixed(2), hasLOS: !!e.hasLOS, pathLen: e.path ? e.path.length : 0, anim: e.animMode, danceCount: e.danceCount },
+      enemy: { x: +e.pos.x.toFixed(2), y: +e.pos.y.toFixed(2), z: +e.pos.z.toFixed(2), state: e.state, speed: +e.speed.toFixed(2), dist: +e.distToPlayer.toFixed(2), grace: +e.grace.toFixed(2), danceTimer: +e.danceTimer.toFixed(2), hasLOS: !!e.hasLOS, pathLen: e.path ? e.path.length : 0, anim: e.animMode, danceCount: e.danceCount, kicking: !!e.kicking, hasKick: !!e.hasKick },
       fps: Math.round(this.fps), elapsed: +this.elapsed.toFixed(1), timings: this.timings || null,
     };
   }

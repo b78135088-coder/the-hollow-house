@@ -11,3 +11,4 @@ backups/
 # (the copies the game actually loads live in public/assets/fbx/)
 /*.zip
 /base.fbx
+/character2/
