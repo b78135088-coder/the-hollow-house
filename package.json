@@ -1,0 +1,21 @@
+{
+  "name": "the-hollow-house",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "THE HOLLOW HOUSE - a first-person Three.js horror escape game",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5173",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "test:logic": "node tests/logic.test.mjs",
+    "test:e2e": "node tests/e2e.mjs"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.56.1",
+    "vite": "^7.2.4"
+  }
+}

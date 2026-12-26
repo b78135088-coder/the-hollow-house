@@ -1,0 +1,43 @@
+{
+  "public/assets/fbx/character/character_base.fbx": {
+    "source_zip": "12e08a14-6921-440f-ba1a-d2e267dafbcb.zip",
+    "member": "base.fbx",
+    "bytes": 10810700,
+    "sha256": "5bfc9a83b08e69d0acf6d86aacd871d77dbd830c1398c3c2ad0b5f0d83e9d335"
+  },
+  "public/assets/fbx/character/character_basic_shaded.fbx": {
+    "source_zip": "12e08a14-6921-440f-ba1a-d2e267dafbcb.zip",
+    "member": "base_basic_shaded.fbx",
+    "bytes": 14560364,
+    "sha256": "c16c658cfa0d4b93d80f0a96c8f98ffd0d46c153755fd0c682eb94955c66b65f"
+  },
+  "public/assets/fbx/character/character_basic_pbr.fbx": {
+    "source_zip": "12e08a14-6921-440f-ba1a-d2e267dafbcb.zip",
+    "member": "base_basic_pbr.fbx",
+    "bytes": 20252604,
+    "sha256": "edb353107d23811cea282a174b12b0c0e4f8535a210a82819f88aa09ff185b81"
+  },
+  "public/assets/fbx/walk/walk_base.fbx": {
+    "source_zip": "12e08a14-6921-440f-ba1a-d2e267dafbcb (3).zip",
+    "member": "base.fbx",
+    "bytes": 13014412,
+    "sha256": "31ab3a68cfcdcc202d89221d4c043f848fde70a768bde7029e8224afe5ebd7fd"
+  },
+  "public/assets/fbx/walk/walk_basic_shaded.fbx": {
+    "source_zip": "12e08a14-6921-440f-ba1a-d2e267dafbcb (3).zip",
+    "member": "base_basic_shaded.fbx",
+    "bytes": 16764076,
+    "sha256": "3950d09629dd2c356be5dd4228cef32c2e674c523e77184cf74bf25d8da6d0ba"
+  },
+  "public/assets/fbx/walk/walk_basic_pbr.fbx": {
+    "source_zip": "12e08a14-6921-440f-ba1a-d2e267dafbcb (3).zip",
+    "member": "base_basic_pbr.fbx",
+    "bytes": 22456316,
+    "sha256": "252c2afe62fe9a0afb2ff563293a76903d1ae0a202d25d821f8ba9baa520aef2"
+  },
+  "public/assets/fbx/dance/dance_base.fbx": {
+    "source_file": "base.fbx",
+    "bytes": 16557468,
+    "sha256": "d55084752bbc8084331fc27f894bad76433019c7911265dc90d98d1ee6f88aaf"
+  }
+}

@@ -1,0 +1,13 @@
+# dependencies & build output (GitHub Actions builds dist/ for Pages)
+node_modules/
+dist/
+
+# local QA artifacts & backups
+screenshots/
+backups/
+*.log
+
+# supplied original asset packages at the project root
+# (the copies the game actually loads live in public/assets/fbx/)
+/*.zip
+/base.fbx

@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>THE HOLLOW HOUSE</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230b0a09'/%3E%3Cpath d='M6 16 L16 7 L26 16 L26 26 L6 26 Z' fill='%231d1712' stroke='%23a8895a' stroke-width='1.5'/%3E%3Crect x='13' y='18' width='6' height='8' fill='%23e0a040'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+<div id="app">
+  <div id="stage"></div>
+  <div id="fx-vignette"></div>
+  <div id="fx-grain"></div>
+  <div id="fx-hiding"></div>
+  <div id="fx-alert"></div>
+  <div id="fade"></div>
+
+  <!-- ============================== HUD ============================== -->
+  <div id="hud" class="hidden">
+    <div id="crosshair"></div>
+
+    <div id="hud-top-left">
+      <!-- badge text is set by the game --><div class="hud-badge" id="hud-mode">EASY · NIGHT 1 / 5</div>
+      <div class="panel" id="hud-objectives">
+        <div class="panel-title">Escape the House</div>
+        <ul id="obj-list"></ul>
+      </div>
+      <div id="hud-tutorial" class="panel hidden">
+        <div class="panel-title">Tutorial <span id="tut-progress"></span></div>
+        <div id="tut-text"></div>
+      </div>
+    </div>
+
+    <div id="hud-top-right">
+      <div id="hud-status" class="panel">
+        <div class="status-row"><span class="k">Torch</span><span id="status-torch" class="v on">ON</span></div>
+        <div class="status-row"><span class="k">Noise</span><span id="status-noise" class="v">quiet</span></div>
+        <div class="status-row"><span class="k">His Mood</span><span id="status-mood" class="v calm">unaware</span></div>
+      </div>
+      <div id="hud-hint" class="hint-pill">Click the house to look around with your mouse</div>
+    </div>
+
+    <div id="hud-bottom">
+      <div id="hud-toasts"></div>
+      <div id="hud-prompt" class="hidden"><span class="key">E</span><span id="prompt-text"></span></div>
+      <div id="hud-hotbar">
+        <div class="slot" id="slot-hand">
+          <div class="slot-key">G</div>
+          <div class="slot-icon" id="slot-hand-icon"></div>
+          <div class="slot-label">IN HAND</div>
+          <div class="slot-name" id="slot-hand-name">Empty</div>
+        </div>
+        <div class="slot device" id="slot-device">
+          <div class="slot-key">Q</div>
+          <div class="slot-icon device-icon">♫</div>
+          <div class="slot-label">MUSIC BOX</div>
+          <div class="slot-name" id="slot-device-name">3 uses left</div>
+          <div class="slot-meter"><div id="device-meter-fill"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="hud-keyhint">
+      <span><b>WASD</b> move</span><span><b>Shift</b> run</span><span><b>C</b> crouch</span><span><b>E</b> use</span><span><b>F</b> torch</span><span><b>G</b> drop</span><span><b>Q</b> music box</span><span><b>Tab</b> notebook</span><span><b>Esc</b> pause</span>
+    </div>
+  </div>
+
+  <!-- ============================== LOADING ============================== -->
+  <section id="screen-loading" class="screen">
+    <div class="loading-box">
+      <div class="crest">✦</div>
+      <h1 class="title flicker">THE HOLLOW HOUSE</h1>
+      <p class="subtitle">An escape horror</p>
+      <div class="load-bar"><div id="load-fill"></div></div>
+      <p id="load-text" class="load-text">Waking the house…</p>
+    </div>
+  </section>
+
+  <!-- ============================== MAIN MENU ============================== -->
+  <section id="screen-menu" class="screen hidden">
+    <div class="menu-bg"></div>
+    <div class="menu-wrap">
+      <div class="menu-left">
+        <p class="eyebrow">You woke inside. The front door is chained. Something is already walking the halls.</p>
+        <h1 class="title flicker">THE HOLLOW HOUSE</h1>
+        <p class="subtitle">Five nights. One door. He hears everything.</p>
+        <div class="menu-buttons">
+          <button id="btn-tutorial" class="btn primary"><span class="btn-title">Tutorial</span><span class="btn-sub">Learn the house. He follows, but he never catches you.</span></button>
+          <button id="btn-easy" class="btn primary"><span class="btn-title">Easy</span><span class="btn-sub">5 nights. He is slower than you. Three music-box uses.</span></button>
+          <button id="btn-day" class="btn primary"><span class="btn-title">Daylight</span><span class="btn-sub">5 days. Sunlit rooms, no torch needed. He still hunts.</span></button>
+          <button id="btn-settings" class="btn">Settings</button>
+          <button id="btn-howto" class="btn">How to Play</button>
+        </div>
+        <p class="menu-foot">Use headphones. Every sound tells you where he is.</p>
+      </div>
+      <div class="menu-right">
+        <div class="menu-note">
+          <div class="note-pin"></div>
+          <h3>To escape</h3>
+          <ol>
+            <li>Find the <b>padlock key</b> and open the padlock.</li>
+            <li>Find the <b>three code clues</b> and enter the keypad code.</li>
+            <li>Find the <b>hammer</b> and pry off three planks.</li>
+            <li>Find the <b>cutting pliers</b> and disable the alarm.</li>
+            <li>Find the <b>master key</b> and walk out the front door.</li>
+          </ol>
+          <p class="small">Each new game shuffles every item and clue through drawers, crates and cupboards. You can carry one item at a time. Dropping it makes noise.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== HOW TO PLAY ============================== -->
+  <section id="screen-howto" class="overlay hidden">
+    <div class="sheet">
+      <h2>How to Play</h2>
+      <div class="howto-grid">
+        <div>
+          <h3>Controls</h3>
+          <ul class="keys">
+            <li><b>W A S D</b> — move</li>
+            <li><b>Mouse</b> — look around</li>
+            <li><b>Shift</b> — run (loud)</li>
+            <li><b>C</b> — crouch (quiet, hides you)</li>
+            <li><b>E</b> — search, pick up, hide, open, use keypad</li>
+            <li><b>G</b> — drop the item in hand</li>
+            <li><b>F</b> — torch on / off</li>
+            <li><b>Q</b> — wind the music box (within 10 m)</li>
+            <li><b>Tab</b> — notebook (clues and notes)</li>
+            <li><b>Esc</b> — pause</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Survival</h3>
+          <ul class="tips">
+            <li>He can see you inside his vision cone, and he hears running, dropped items, creaky floorboards, traps, drawers and hammering.</li>
+            <li>Crouch to move quietly and avoid creaky boards. Walking is quieter than running.</li>
+            <li>Hide under beds and inside wardrobes. If he watched you climb in, he will pull you out.</li>
+            <li>The music box makes him dance for 8 seconds. He cannot see or catch you, and stays dazed for 2 more seconds. You get 3 uses in Easy and Daylight, unlimited in Tutorial.</li>
+            <li>In Easy you get five nights. Each time he catches you, you lose a night — and he never resets your progress.</li>
+            <li>In Daylight the same five-day hunt happens under a grey morning sun: every room is readable without a torch and the torch stays off. He is exactly as dangerous.</li>
+            <li>The walled yard is locked. Its key may open something useful.</li>
+          </ul>
+        </div>
+      </div>
+      <button id="btn-howto-close" class="btn">Back</button>
+    </div>
+  </section>
+
+  <!-- ============================== PAUSE ============================== -->
+  <section id="screen-pause" class="overlay hidden">
+    <div class="sheet narrow">
+      <h2>Paused</h2>
+      <p class="muted" id="pause-sub">The house waits.</p>
+      <div class="menu-buttons">
+        <button id="btn-resume" class="btn primary">Resume</button>
+        <button id="btn-pause-settings" class="btn">Settings</button>
+        <button id="btn-pause-restart" class="btn">Restart Game</button>
+        <button id="btn-pause-quit" class="btn">Quit to Menu</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== SETTINGS ============================== -->
+  <section id="screen-settings" class="overlay hidden">
+    <div class="sheet">
+      <h2>Settings</h2>
+      <div class="settings-grid">
+        <label class="slider-row"><span>Master Volume</span><input type="range" id="set-master" min="0" max="1" step="0.01" /><output id="out-master"></output></label>
+        <label class="slider-row"><span>Sound Effects</span><input type="range" id="set-sfx" min="0" max="1" step="0.01" /><output id="out-sfx"></output></label>
+        <label class="slider-row"><span>Music &amp; Ambience</span><input type="range" id="set-music" min="0" max="1" step="0.01" /><output id="out-music"></output></label>
+        <label class="slider-row"><span>Mouse Sensitivity</span><input type="range" id="set-sens" min="0.0008" max="0.005" step="0.0001" /><output id="out-sens"></output></label>
+        <label class="slider-row"><span>Brightness</span><input type="range" id="set-bright" min="0.7" max="1.8" step="0.02" /><output id="out-bright"></output></label>
+        <div class="slider-row"><span>Graphics Quality</span>
+          <div class="seg" id="set-quality"><button data-q="low">Low</button><button data-q="high">High</button></div><output id="out-quality"></output>
+        </div>
+      </div>
+      <p class="small muted">Low disables shadows and lowers render resolution for weaker PCs. Changes apply immediately and are saved in this browser.</p>
+      <div class="row-end">
+        <button id="btn-settings-defaults" class="btn">Defaults</button>
+        <button id="btn-settings-close" class="btn primary">Done</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== GAME OVER ============================== -->
+  <section id="screen-gameover" class="screen hidden dark-screen">
+    <div class="end-box">
+      <p class="eyebrow">Night after night, the same halls.</p>
+      <h1 class="title red">THE HOUSE KEEPS YOU</h1>
+      <p class="subtitle" id="gameover-sub">He found you five times.</p>
+      <div class="end-stats" id="gameover-stats"></div>
+      <div class="menu-buttons row">
+        <button id="btn-gameover-retry" class="btn primary">Try Again</button>
+        <button id="btn-gameover-menu" class="btn">Main Menu</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== WIN ============================== -->
+  <section id="screen-win" class="screen hidden dark-screen win-screen">
+    <div class="end-box">
+      <p class="eyebrow">Cold air. Open gate. Behind you, the house exhales.</p>
+      <h1 class="title gold">YOU ESCAPED</h1>
+      <p class="subtitle" id="win-sub">You walked out of the Hollow House.</p>
+      <div class="end-stats" id="win-stats"></div>
+      <div class="menu-buttons row">
+        <button id="btn-win-again" class="btn primary">Play Again</button>
+        <button id="btn-win-menu" class="btn">Main Menu</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== KEYPAD MODAL ============================== -->
+  <div id="modal-keypad" class="modal hidden">
+    <div class="keypad">
+      <div class="kp-head"><span>FRONT DOOR KEYPAD</span><button id="kp-close" class="kp-x">✕</button></div>
+      <div class="kp-display" id="kp-display">----</div>
+      <div class="kp-sub" id="kp-sub">Enter the 4-digit code</div>
+      <div class="kp-grid">
+        <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+        <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+        <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+        <button data-k="clear" class="kp-fn">C</button><button data-k="0">0</button><button data-k="enter" class="kp-fn kp-enter">⏎</button>
+      </div>
+      <p class="kp-hint">Type digits, Enter to submit, Esc to step away.</p>
+    </div>
+  </div>
+
+  <!-- ============================== NOTE MODAL ============================== -->
+  <div id="modal-note" class="modal hidden">
+    <div class="paper">
+      <div class="paper-kind" id="note-kind">CLUE</div>
+      <h3 id="note-title">Torn Note</h3>
+      <p id="note-body"></p>
+      <button id="note-close" class="btn primary">Put it away <span class="kbd">E</span></button>
+    </div>
+  </div>
+
+  <!-- ============================== NOTEBOOK MODAL ============================== -->
+  <div id="modal-notebook" class="modal hidden">
+    <div class="sheet notebook">
+      <div class="nb-head"><h2>Notebook</h2><button id="nb-close" class="kp-x">✕</button></div>
+      <div class="nb-cols">
+        <div>
+          <h3>Clues</h3>
+          <div id="nb-clues" class="nb-list"></div>
+        </div>
+        <div>
+          <h3>Notes found</h3>
+          <div id="nb-notes" class="nb-list"></div>
+        </div>
+      </div>
+      <p class="small muted">Press Tab or Esc to close. The house keeps moving while you read — so be quick.</p>
+    </div>
+  </div>
+
+  <!-- ============================== JUMPSCARE OVERLAY ============================== -->
+  <div id="fx-jumpscare" class="hidden">
+    <div class="js-flash"></div>
+    <div class="js-text">HE FOUND YOU</div>
+  </div>
+
+  <div id="fatal" class="hidden"></div>
+</div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,116 @@
+# PROGRESS
+
+Status legend: [ ] not started, [~] in progress, [x] done and tested.
+
+## Phase 0 — Inspection (complete)
+- [x] Inspected 3 packages read-only; original files untouched.
+- [x] Identified static character zip, walk zip, dance base.fbx.
+- [x] Verified 52-bone rig names/hierarchy match walk vs dance; rest poses/proportions differ.
+- [x] Reported issues (no run, dance different mesh, no dance textures, root motion, 10 influences, finger pop, loop seam).
+
+## Build
+- [x] PLAN.md written.
+- [x] Project skeleton + dependencies (Vite + three 0.188 + playwright-core).
+- [x] Copy FBX assets into `public/assets/fbx/` without altering originals.
+- [x] Asset preview / FBX load / walk root-motion strip / dance retarget onto the walk rig.
+- [x] Enemy uses the authored walk FBX material untouched (no tint, no grading, no material swap).
+- [x] Enemy true-tone render pass: he is drawn in a second pass with his own diffuse-dominant neutral rig (hemisphere
+      light + tiny directional key), house depth masks him, contact-shadow blob, neutral jumpscare light. Fixes the
+      golden/shiny look caused by the orange bulbs + torch; model, textures, materials and colours stay untouched.
+- [x] House geometry (21 rooms + garden yard, expanded 24 x 18 m footprint), procedural textures, lighting,
+      collision, 3 stairs, porch, stairwell ceilings cut around the three stair openings.
+- [x] Player controller, controls, torch, head-bob, creaks/traps, crouch, hiding camera.
+- [x] Interactables, doors, containers, inventory, clues/notebook, keypad, alarm, planks, main door chain, yard door.
+- [x] Random layout + solvability validation (400/400 random seeds OK in logic test).
+- [x] Hiding spots (3 beds, 7 cupboards) + enemy seen-enter logic.
+- [x] Enemy FSM, nav graph/A*, portals, pruning, vision, hearing, doors, stuck recovery, animation sync.
+- [x] Modes (Tutorial follow / never catches / stops 2 m; Easy 5 days; Daylight 5 days with sun-lit rooms and no
+      torch), day cycle, jumpscare, game over/win.
+- [x] Music box device (10 m, 8 s dance + 2 s safety, 3 uses Easy and Daylight / unlimited Tutorial, no use consumed out of range, blind & cannot catch while dancing).
+- [x] Audio synthesis.
+- [x] HUD/menus/pause/settings/tutorial guidance.
+- [x] Polish pass (cobwebs, broken furniture, flicker, fog, grain, batching for draw calls).
+- [x] Automated logic tests (`npm run test:logic`, 35 checks).
+- [x] Browser E2E tests + screenshots + fixes (`npm run test:e2e`, 94 checks incl. Daylight mode and
+      respawn/pursuit).
+- [x] Expansion for open space: old shell/rooms/doors/stairs/yard scaled x1.5 on x,z (rooms 1.5x floor area,
+      footprint 24 x 18 m, yard 10.5 x 9 m; storey heights 3.2 / 3.0 m, player and furniture sizes kept);
+      doors resized; furniture re-laid out room by room in `props.js` (wall-hugging props keep their wall
+      offsets, central floor left open); `landing_master` door moved to z 2.2; stairwell ceiling planes split
+      around the stair holes (no gaps / poke-through).
+- [x] Respawn + pursuit pass: 5 open-floor respawn spots (foyer, master bedroom, foyer, dining room, guest
+      room) facing their door, 0.42 m clearance; waking closes any open modal/overlay, drops the held item
+      where you were caught and restarts him at a far patrol point (> 9 m); chase sight 8.5 m base / 12.5 m
+      max with noticing time, 4 s memory, 7 m early give-up, 13 s stamina; a lost chase walks to the last
+      place he saw you, searches, then patrols (never your live position).
+- [x] Daylight mode: `MODES.day`, menu button, `house.setDaylight(on)` (sky/fog/sun/hemisphere/sky-fill/glass/bulb
+      embers/exposure/body film-look class), torch forced off and `F` refused with a toast, badge `DAYLIGHT - DAY n / 5`,
+      torch row `DAYLIGHT`; night look restored on quit or starting another mode.
+- [x] README + final report.
+
+## Notable fixes made during testing
+- Nav graph: grid cells could not fit inside 0.9 m doorways → explicit portal nodes per interior door; stair
+  chain endpoints moved outside stair footprints; `living_foyer` door moved clear of the staircase;
+  `laundry_pantry` / `store_pantry` doors moved clear of furniture; small sealed pockets pruned.
+- `under_main` stair blocker lowered below step height so the main staircase can be climbed.
+- Foyer console drawer, dining sideboard and master dresser were rotated 180° (drawers faced the wall) — fixed.
+- Camera was not synced inside the debug teleport/look helpers (tests saw a stale eye position) — fixed.
+- Keypad hotspot is inert after the code is accepted so the alarm box beside it is reachable.
+- Win screen was hidden behind the black fade overlay (fade(z) sits above the screens); `_win()` now fades back in
+  from black after showing the screen (caught by reviewing `screenshots/e2e-win.png`).
+- Extra runtime checks added (`tests/check-extra.mjs`): enemy opens closed doors while pathing, walk animation rate
+  equals speed / baseWalkSpeed (patrol 1.01x at 1.15 m/s, chase 1.93x at 2.2 m/s), garden door unlocks with the
+  Rusty Key and the player can walk into the yard.
+- Enemy catch is ignored while he is dancing / in the 2 s safety window.
+- Enemy materials: removed the MeshStandardMaterial conversion and tint; the FBX Phong material is rendered as supplied.
+- Enemy still looked golden-brown and lacquered in game: the warm bulbs (0xffb26b etc., intensity 7-15) and the hot
+  torch (34) blew up the authored Phong specular (specular #cccccc, shininess 25). Fixed with the second render pass
+  (no material edits). First directional rig still read glossy/dark; switched to a diffuse-dominant hemisphere rig
+  with only a 0.15-0.2 directional whisper, which removes the sheen entirely and shows the true matte rose/burgundy
+  tracksuit and brown skin (verified in `screenshots/rig-*.png`, `screenshots/visual-enemy-*.png`, `screenshots/day-enemy-*.png`).
+- Daylight first pass was too dim (hemi 2.15 / exposure 0.95x): raised to hemi 4.3, sun 2.9, sky fill 1.7, exposure
+  x1.16, dimmer vignette/grain via `body.daylight`; all six sample rooms including basement and yard are readable.
+- In Daylight, `toggleTorch` was refusing but the view-model torch was still drawn for the first frames because
+  `startGame` set `torchOn=false` without hiding the torch light/view-model until the next update; now hidden
+  immediately on start and every render. E2E also caught that `debugInfo().day` is the day counter, not a flag.
+- Static geometry merged by material and rigid sub-assemblies merged inside animated groups to cut draw calls.
+- Cobweb NaN positions fixed.
+- Expansion QA: E2E, logic, check-extra, visual, visual-day, enemy-rig and visual-fix coordinates were moved
+  to the expanded plan (test intent unchanged). check-extra now drives the `dining_kitchen` door
+  (8.4, 0, 0.4 -> 3.3) and the garden door at (8.4, -9); logic checks assert the 24 x 18 m footprint,
+  33 containers, 10 hiding spots, 20 patrol points, 5 clear respawns and 400/400 solvable layouts.
+- Stairwell ceilings: ground/basement ceiling planes are now split around the upstairs/cellar stair holes and
+  the upstairs ceiling is emitted per room, so looking up from any flight shows closed plaster (verified in
+  `screenshots/fix-*-stairs-*.png`) with no sky gap or slab cutting through the stairs.
+- Pursuit: a chase that lost the player could home on the live position; it now paths to `lastKnownPos`, and
+  gives up by memory / early give-up range / stamina rules (E2E section 8: 9 m dark still player unnoticed,
+  5.5 m plain-sight noticed in < 1.5 s and chased, lost chase dropped in <= 2 s, reaches the last-seen spot
+  and never comes within 3.5 m of the live position).
+- Respawn: a catch while the notebook was open could wake the player frozen behind the still-open modal;
+  `_afterCaught` now closes modals/overlays, clears keys/stun/hiding, places the player on an open-floor
+  respawn spot facing its door, drops the held item on the floor and resets the enemy far away (E2E: all 5
+  spots clear and walkable in 4 directions, player walks straight away after a catch, notebook case too).
+- `debugInfo()` carries no room name; QA scripts rely on positions and `debugRespawns()`.
+
+## Session log
+- Phase 0 completed; START received. User notes: no run clip, only walk; dance mesh differs from walk character.
+- Implemented all modules, wrote tests, ran headless smoke + probe, then full E2E.
+- User feedback: "keep the enemy character as it is (just like I gave you) without any change" — reverted the
+  FBX material upgrade so the enemy renders with the authored material/textures.
+- User feedback: enemy "looks totally golden brown and shiny. just keep it as it is." -> true-tone second render
+  pass (neutral rig, depth masking, contact blob); only lights and draw order changed, materials untouched.
+- User feedback: "so do it + add a day mode in which no torch is needed." -> implemented Daylight mode.
+- User feedback: "in your day mode screenshots, the character still looks dark and shiny" -> rig reworked to a
+  diffuse-dominant hemisphere rig (no specular sheen, brighter skin, matte tracksuit) in all three looks.
+- User feedback: "the houose is too congested and small . expand it so it has more open space" -> expanded
+  shell/rooms/doors/stairs/yard x1.5 (24 x 18 m footprint) with furniture re-laid out room by room, resized
+  doors, trimmed stairwell ceilings, open-floor respawn spots and the pursuit rework. User answered "go ahead"
+  to the remaining QA/doc/backup plan.
+- Final state: `npm run build` OK (`dist/index.html` has `btn-day`), `npm run test:logic` 35/35 pass,
+  `npm run test:e2e` 94/94 pass, `tests/check-extra.mjs` 3/3 pass, `tests/visual-fix.mjs`,
+  `tests/enemy-rig.mjs`, `tests/visual.mjs`, `tests/visual-day.mjs` all exit 0 with `__errors` empty;
+  temp generators/probe files removed; backup zip refreshed in `backups/`.
+
+## Still unverified / not done
+- Real-GPU frame rate (only SwiftShader software rendering measured).
+- Human listening test of procedural audio; physical mouse pointer-lock feel.

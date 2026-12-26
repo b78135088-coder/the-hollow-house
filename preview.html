@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Asset Preview</title>
+<style>
+  html,body{margin:0;height:100%;background:#151515;overflow:hidden;font-family:system-ui;color:#eee}
+  #info{position:fixed;left:10px;top:10px;white-space:pre-wrap;font:12px/1.4 monospace;background:#000a;padding:8px;max-width:46vw;z-index:2}
+  #labels{position:fixed;left:0;right:0;bottom:12px;display:flex;justify-content:space-around;font:14px monospace;z-index:2;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="info">loading…</div>
+<div id="labels"><span>STATIC CHARACTER (PBR)</span><span>WALK (PBR, animated)</span><span>DANCE (base, animated)</span></div>
+<script type="module" src="/src/preview.js"></script>
+</body>
+</html>
