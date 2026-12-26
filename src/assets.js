@@ -27,6 +27,11 @@ export const CHARACTERS = {
     walk: base + 'assets/fbx/character2/walk_basic_pbr.fbx',
     dance: base + 'assets/fbx/character2/human_000009_base.fbx',
     kick: base + 'assets/fbx/character2/human_000018_base.fbx',
+    // The supplied Man rig is authored at the same 1.71 m as the Boy (he is a slim adult in the same
+    // 171-unit armature). He is a grown man hunting a child-sized house, so he is drawn at 1.15x
+    // (~1.97 m). The FBX is untouched; walk playback speed is rescaled with this factor so his feet
+    // still match his movement speed.
+    scale: 1.15,
   },
 };
 export const DEFAULT_CHARACTER = 1;
@@ -194,25 +199,86 @@ export function retargetDance(walkRoot, danceRoot, walkClip, danceClip, opts = {
   return { clip, bones: names.length, frames, hipsName, hipsRatio };
 }
 
-// Keep the authored FBX materials exactly as supplied: no colour tint, no roughness/metalness
-// overrides, no texture swaps, no emissive boosts. Only render flags are set (shadows, culling).
+// Character 2 only (the Man): runtime look tune. The FBX files stay untouched and the Boy's
+// materials keep every authored value. The Man's diffuse map is very dark (black tee, dark jeans,
+// dark cap) and the authored Phong material carries a bright white specular (#cccccc, shininess 25),
+// so under the neutral rig he read as a lacquered black silhouette. Lift the map's shadows/midtones
+// (gamma + small gain), kill the plastic specular and add a soft self-lit copy of the same map so
+// his real colours (blue plaid scarf, black tee, grey jeans, tan skin) read normally in torch,
+// dark and daylight.
+export const MAN_LOOK = { gamma: 0.74, gain: 1.04, emissive: 0.11, specular: 0x080808, shininess: 4 };
+
+// Texture half of the Man look: lift the diffuse map (gamma + gain) into a new canvas texture and
+// use the same lifted map as a soft self-illumination so his colours read in dim rooms too.
+function liftManMap(m, entry) {
+  const L = MAN_LOOK;
+  const src = m.map;
+  const img = src && src.image;
+  const w = img && (img.width || img.naturalWidth), h = img && (img.height || img.naturalHeight);
+  if (w && h) {
+    try {
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+      const ctx = cv.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, w, h);
+      const id = ctx.getImageData(0, 0, w, h), d = id.data;
+      const lut = new Uint8Array(256);
+      for (let i = 0; i < 256; i++) lut[i] = Math.max(0, Math.min(255, Math.round(255 * Math.pow(i / 255, L.gamma) * L.gain)));
+      for (let i = 0; i < d.length; i += 4) { d[i] = lut[d[i]]; d[i + 1] = lut[d[i + 1]]; d[i + 2] = lut[d[i + 2]]; }
+      ctx.putImageData(id, 0, 0);
+      const tex = new THREE.CanvasTexture(cv);
+      tex.name = (src.name || 'man_diffuse') + '_ManLift';
+      tex.colorSpace = src.colorSpace; tex.flipY = src.flipY;
+      tex.wrapS = src.wrapS; tex.wrapT = src.wrapT;
+      tex.minFilter = src.minFilter; tex.magFilter = src.magFilter;
+      tex.anisotropy = src.anisotropy;
+      if (src.channel !== undefined) tex.channel = src.channel;
+      tex.needsUpdate = true;
+      m.map = tex; m.emissiveMap = tex;
+      if (m.emissive) m.emissive.setHex(0xffffff);
+      m.emissiveIntensity = L.emissive;
+      entry.manLook = { gamma: L.gamma, gain: L.gain, emissive: L.emissive, specular: L.specular.toString(16).padStart(6, '0'), shininess: L.shininess, mapSize: `${w}x${h}` };
+    } catch (e) { /* keep the authored map if the browser cannot read it back */ }
+  }
+  m.needsUpdate = true;
+}
+
+// Character 1 (the Boy): keep the authored FBX materials exactly as supplied: no colour tint, no
+// roughness/metalness overrides, no texture swaps, no emissive boosts. Only render flags are set.
 // Any readability problem in dark rooms is solved with scene lighting, never with the character.
-function prepareEnemyModel(root) {
+async function prepareEnemyModel(root, characterId = DEFAULT_CHARACTER) {
   const info = [];
+  const isMan = characterId === 2;
+  const manMats = [];
   root.traverse((o) => {
     if (!o.isMesh && !o.isSkinnedMesh) return;
     o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     for (const m of mats) {
       if (!m) continue;
-      info.push({
+      const entry = {
         type: m.type, name: m.name || '', color: m.color ? m.color.getHexString() : null,
         map: m.map ? { w: m.map.image?.width || 0, h: m.map.image?.height || 0, colorSpace: m.map.colorSpace } : null,
         normalMap: !!m.normalMap, roughnessMap: !!m.roughnessMap, metalnessMap: !!m.metalnessMap,
         roughness: m.roughness, metalness: m.metalness, shininess: m.shininess, specular: m.specular ? m.specular.getHexString() : null,
-      });
+      };
+      if (isMan) {
+        const L = MAN_LOOK;
+        if (m.color) m.color.setHex(0xffffff);
+        if (m.specular) m.specular.setHex(L.specular);
+        if ('shininess' in m) m.shininess = L.shininess;
+        m.needsUpdate = true;
+        manMats.push({ m, entry });
+      }
+      info.push(entry);
     }
   });
+  if (isMan && manMats.length) {
+    // FBXLoader returns before its embedded textures finish decoding, so wait briefly for the map.
+    const ready = (m) => !!(m.map && m.map.image && (m.map.image.width || m.map.image.naturalWidth || m.map.image.videoWidth));
+    const t0 = performance.now();
+    while (!manMats.every(({ m }) => ready(m)) && performance.now() - t0 < 5000) await new Promise((r) => setTimeout(r, 40));
+    for (const { m, entry } of manMats) liftManMap(m, entry);
+  }
   return info;
 }
 
@@ -253,11 +319,12 @@ export async function loadEnemyAssets(onProgress = () => {}, characterId = DEFAU
   const tM0 = performance.now();
   onProgress(def.id === 1 ? 'Preparing materials…' : 'Preparing second character…');
 
-  // Scale walk model to metres and upgrade materials.
-  walkRoot.scale.setScalar(0.01);
+  // Scale walk model to metres (times the character's display scale, e.g. the Man's 1.15x) and upgrade materials.
+  const modelScale = def.scale || 1;
+  walkRoot.scale.setScalar(0.01 * modelScale);
   walkRoot.position.set(0, 0, 0);
   walkRoot.rotation.set(0, 0, 0);
-  const authoredMaterials = prepareEnemyModel(walkRoot);
+  const authoredMaterials = await prepareEnemyModel(walkRoot, def.id);
 
   // Measure clip stats: base walk speed from raw root motion (only trust sensible values).
   // FBX armature space is Z-up, so the walking direction is whichever hips axis travels the furthest
@@ -273,7 +340,9 @@ export async function loadEnemyAssets(onProgress = () => {}, characterId = DEFAU
     walkRoot.traverse((o) => { if (!hipsBone && o.isBone && /hips/i.test(o.name)) hipsBone = o; });
     if (hipsBone && hipsBone.parent) {
       const ws = new THREE.Vector3(); hipsBone.parent.getWorldScale(ws);
-      rigScale = Math.max(Math.abs(ws.x), Math.abs(ws.y), Math.abs(ws.z)) || 1;
+      // Divide by the display scale so baseWalkSpeed stays the clip's ground speed at authored size;
+      // the enemy multiplies it by meta.scale when computing foot-synced playback.
+      rigScale = (Math.max(Math.abs(ws.x), Math.abs(ws.y), Math.abs(ws.z)) || 1) / modelScale;
     }
   } catch (e) { /* keep 1 */ }
   try {
@@ -291,6 +360,8 @@ export async function loadEnemyAssets(onProgress = () => {}, characterId = DEFAU
 
   const meta = {
     character: def.id,
+    scale: modelScale,
+    look: def.id === 2 ? { ...MAN_LOOK } : null,
     loadMs: Math.round(performance.now() - t0),
     timing: { load: Math.round(tLoad), retarget: Math.round(tRetarget), materials: Math.round(performance.now() - tM0) },
     walk: { name: walkClipRaw.name, duration: walkClipRaw.duration, tracks: walkClipRaw.tracks.length, stripped, hipsName, baseWalkSpeed: +baseWalkSpeed.toFixed(3) },

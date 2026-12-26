@@ -133,23 +133,33 @@ You can carry only one item in hand. The **Rusty Key** opens the garden door in 
   - **The Boy** (default) — the original fbx: walk clip + retargeted dance clip, and his old close-up catch
     (the camera snaps to his face behind the original red-black jumpscare flash).
   - **The Man** — `character2`: his own walk (`walk_basic_pbr.fbx`), dance (`human_000009_base.fbx`) and
-    kick (`human_000018_base.fbx`) clips, all from the supplied files unmodified. When he catches you he
-    steps in and kicks: the catch sequence spawns him 2.4 m ahead of you (shortened in 0.2 m steps, min
-    1.05 m, if a wall is behind him), plays the authored 1.5 s kick clip at full speed, and the boot lands
-    at 0.5 s — red hit flash, 0.16 m camera knockback with a small upward pop and roll, fov punch of −8,
+    kick (`human_000018_base.fbx`) clips, all from the supplied files unmodified. He is drawn as a grown man:
+    the supplied 1.71 m rig is shown at 1.15× (1.97 m tall), with his walk playback and catch distance scaled
+    by the same factor so his feet stay in sync and the kick still lands on the camera. When he catches you he
+    steps in and kicks: the catch sequence spawns him 2.4 m × 1.15 = 2.76 m ahead of you (shortened in 0.2 m
+    steps, min 1.05 m, if a wall is behind him), plays the authored 1.5 s kick clip at full speed, and the boot
+    lands at 0.5 s — red hit flash, 0.16 m camera knockback with a small upward pop and roll, fov punch of −8,
     light spike and a low kick thud. The rest of the clip holds in slow motion until 1.72 s, then the normal
     respawn takes over. The overlay stays see-through during his kick so the kick is visible, with a soft
     vignette and the red flash on impact.
+  - **The Man's look (runtime only, character 2 only):** the authored material (white specular `#cccccc`,
+    shininess 25) and very dark texture made him read as a shiny black figure. At load his material is made
+    matte (base colour white, specular `#080808`, shininess 4) and his diffuse map is lifted at runtime
+    (gamma 0.74, gain 1.04) into a new canvas texture that also serves as a soft emissive map (0.11), so his
+    real colours read normally in torch, dark and daylight. The FBX files are untouched and the Boy's
+    materials, scale and lighting stay exactly as authored.
   - The choice is saved (`localStorage`) so the game remembers it next time. The Man is loaded lazily the
     first time you pick him; his card shows a loading spinner and Start waits for him if needed. If he
     cannot be loaded the game keeps the Boy with an error line and a toast, and the card can be clicked to
     retry. The hunter can only be changed from the main menu.
-  - Both characters' FBX files are copied **unmodified** from the supplied packages; their authored
-    materials are never tinted, re-graded, swapped or edited, and the same true-tone lighting rig is used
-    for both.
-- The enemy is the supplied character exactly as authored. His FBX materials (`MeshPhongMaterial`, `model`,
+  - Both characters' FBX files are copied **unmodified** from the supplied packages; the Boy's authored
+    materials are never tinted, re-graded, swapped or edited, and both share the same true-tone lighting rig
+    (the Man's runtime look lift described above is applied to character 2's material in code only).
+- The Boy is the supplied character exactly as authored. His FBX materials (`MeshPhongMaterial`, `model`,
   colour `#cccccc`, diffuse + normal map, shininess 25, specular `#cccccc`) are **not tinted, re-graded,
-  swapped or touched**; only shadow/culling flags are set. Readability comes from scene lighting only.
+  swapped or touched**; only shadow/culling flags are set. Readability comes from scene lighting only. (The
+  Man keeps the same authored lighting rig and untouched FBX files, with a runtime-only matte/bright lift on
+  his own material described above.)
 - **How he is lit (true-tone pass):** the house is rendered first, lit by its warm bulbs, moon and your torch.
   He is then drawn in a second pass by the same renderer and camera, but in a separate scene with his own
   neutral rig. The rig is deliberately **diffuse-dominant**: a soft sky-above / floor-below hemisphere light
@@ -168,7 +178,7 @@ You can carry only one item in hand. The **Rusty Key** opens the garden door in 
 | `12e08a14-...dafbcb.zip` -> `character/character_base.fbx` (also `_basic_pbr`, `_basic_shaded`) | Static character (not used at runtime) |
 | `12e08a14-...dafbcb (3).zip` -> `walk/walk_basic_pbr.fbx` (also `_base`, `_basic_shaded`) | **Rig + mesh + textures used for the enemy.** Walk clip `Armature|human_000089` (1.033 s, 52 bones). Its top-level hip forward motion is stripped at load so the game moves him. |
 | `base.fbx` -> `dance/dance_base.fbx` | **Dance clip only** (`Armature|human_000010`, 15.2 s). It has a taller, untextured, differently shaped mesh, so the clip is retargeted at load onto the walk rig (world-space rest-pose deltas) and the dance mesh is discarded. |
-| `character2/...zip` -> `character2/walk_basic_pbr.fbx` | **Character 2 (the Man)** — rig + mesh + textures, walk clip `Armature|human_000089` (1.033 s). Its hips track travels 1.534 m per cycle, measured at load as 1.485 m/s for walk playback. |
+| `character2/...zip` -> `character2/walk_basic_pbr.fbx` | **Character 2 (the Man)** — rig + mesh + textures, walk clip `Armature|human_000089` (1.033 s). Its hips track travels 1.534 m per cycle, measured at load as 1.485 m/s for walk playback (× 1.15 display scale = 1.708 playback rate against the same AI movement speeds, drawn 1.97 m tall). Material is tuned in code at load (white base, matte specular, lifted diffuse/emissive map). |
 | `character2/...zip` -> `character2/human_000009_base.fbx` | Character 2's **dance clip only** (`Armature|human_000009`), retargeted at load onto his walk rig (`DanceRetargeted`). |
 | `character2/...zip` -> `character2/human_000018_base.fbx` | Character 2's **catch kick clip only** (`Armature|human_000018`, 1.5 s), retargeted at load onto his walk rig (`KickRetargeted`, 52 bones) and played once at catch time. |
 
@@ -210,7 +220,7 @@ With the dev server running on `http://127.0.0.1:5173`:
 ```bash
 npm run test:logic    # Node-only: layout solvability (400 seeds), nav connectivity, config invariants (35 checks)
 npm run test:e2e      # headless Chrome playthrough, incl. Daylight, respawn & pursuit -> screenshots/e2e-report.json (94 checks)
-npm run test:character # character selector, lazy load, persistence, failure fallback, the Man's dance + kick catch (35 checks)
+npm run test:character # character selector, lazy load, persistence, failure fallback, Man look/height, the Man's dance + kick catch (36 checks)
 node tests/check-extra.mjs # enemy opens doors, walk anim rate follows speed, garden door + yard
 node tests/visual.mjs # enemy/room screenshots (night) -> screenshots/visual-*.png
 node tests/visual-day.mjs # Daylight mode screenshots -> screenshots/day-*.png

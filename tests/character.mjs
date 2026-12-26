@@ -100,6 +100,7 @@ section('responsive selector');
 
 // ====================================================================== 3. pick the Man (lazy load)
 section('pick the Man (lazy load)');
+const SCALE2 = 1.15, WALK2 = 1.485;
 let char2LoadMs = 0;
 {
   await clickDom('char-2');
@@ -113,12 +114,23 @@ let char2LoadMs = 0;
   const m = await menuState();
   const meta = await G(() => {
     const g = window.__game, a = g.charAssets[2], m = a.meta, e = g.enemy;
+    let sk = null, mat = null;
+    e.model.traverse((o) => { if (!sk && o.isSkinnedMesh) sk = o; if (!mat && o.isMesh) mat = o.material; });
+    let height = 0;
+    if (sk) {
+      sk.updateWorldMatrix(true, false); sk.geometry.computeBoundingBox();
+      const b = sk.geometry.boundingBox.clone().applyMatrix4(sk.matrixWorld);
+      height = +(b.max.y - b.min.y).toFixed(3);
+    }
     return {
       char: m.character, walkSpeed: m.walk.baseWalkSpeed, loadMs: Math.round(m.loadMs || 0),
       walkClip: a.walkClip.name, danceClip: a.danceClip.name, kickClip: a.kickClip && a.kickClip.name, kickDur: a.kickClip && +a.kickClip.duration.toFixed(2),
       danceSrc: m.dance && m.dance.name, kickSrc: m.kick && m.kick.name,
       kickBones: m.kick && m.kick.retargetedBones, hipsRatio: m.kick && m.kick.hipsRatio,
-      baseWalkSpeed: e.baseWalkSpeed, kickDurEnemy: e.kickDuration,
+      baseWalkSpeed: e.baseWalkSpeed, modelScale: e.modelScale, scale: m.scale, height,
+      rootScale: e.model.scale.x, manLook: m.look, authored: m.authoredMaterials && m.authoredMaterials[0],
+      mat: mat ? { type: mat.type, color: mat.color.getHexString(), specular: mat.specular.getHexString(), shininess: mat.shininess, emissive: mat.emissive.getHexString(), ei: mat.emissiveIntensity, emap: !!mat.emissiveMap, mapW: mat.map && mat.map.image && mat.map.image.width, mapTag: mat.map && mat.map.image && mat.map.image.tagName, mapName: mat.map && mat.map.name } : null,
+      kickDurEnemy: e.kickDuration,
       kickLoop: e.kickAction && e.kickAction.loop, kickClamp: e.kickAction && e.kickAction.clampWhenFinished,
       modelParented: e.model.parent === e.group, groupChildren: e.group.children.length, animMode: e.animMode,
     };
@@ -128,7 +140,8 @@ let char2LoadMs = 0;
   check('Man brings the kick action (hasKick) and replaces the Boy on the same enemy', m.hasKick && m.enemyChar === 2 && meta.modelParented && meta.groupChildren === 1 && meta.animMode === 'walk', JSON.stringify(meta));
   check('Man clips are the authored character2 files (walk / dance / kick)', /human_000089/.test(meta.walkClip) && /human_000009/.test(meta.danceSrc) && /human_000018/.test(meta.kickSrc) && meta.kickClip === 'KickRetargeted' && meta.kickDur >= 1.4 && meta.kickDur <= 1.6, JSON.stringify({ walk: meta.walkClip, danceSrc: meta.danceSrc, kickSrc: meta.kickSrc, kickClip: meta.kickClip, kickDur: meta.kickDur }));
   check('kick clip retargeted onto the rig and set to play once and hold', meta.kickBones >= 40 && meta.kickLoop === 2200 && meta.kickClamp === true, JSON.stringify({ bones: meta.kickBones, loop: meta.kickLoop, clamp: meta.kickClamp }));
-  check('Man walk speed is measured from the raw hips track (1.485 m/s), not the 1.14 fallback', meta.walkSpeed > 1.4 && meta.walkSpeed < 1.56 && Math.abs(meta.baseWalkSpeed - meta.walkSpeed) < 1e-6, JSON.stringify({ walkSpeed: meta.walkSpeed, baseWalkSpeed: meta.baseWalkSpeed, hipsRatio: meta.hipsRatio }));
+  check('Man height and walk speed are both scaled by his 1.15 display factor (keeps feet in sync with the clip)', meta.scale === SCALE2 && meta.modelScale === SCALE2 && Math.abs(meta.rootScale - 0.0115) < 1e-6 && meta.height > 1.94 && meta.height < 2.0 && meta.walkSpeed > 1.4 && meta.walkSpeed < 1.56 && Math.abs(meta.baseWalkSpeed - meta.walkSpeed * SCALE2) < 1e-6, JSON.stringify({ scale: meta.scale, modelScale: meta.modelScale, rootScale: meta.rootScale, height: meta.height, walkSpeed: meta.walkSpeed, baseWalkSpeed: meta.baseWalkSpeed, hipsRatio: meta.hipsRatio }));
+  check('Man look: matte white-boosted material with the lifted diffuse+emissive map (authored snapshot still cccccc/25)', meta.manLook && meta.manLook.gamma === 0.74 && meta.manLook.gain === 1.04 && meta.manLook.emissive === 0.11 && meta.mat && meta.mat.type === 'MeshPhongMaterial' && meta.mat.color === 'ffffff' && meta.mat.specular === '080808' && meta.mat.shininess === 4 && meta.mat.emissive === 'ffffff' && Math.abs(meta.mat.ei - 0.11) < 1e-6 && meta.mat.emap === true && meta.mat.mapW === 2048 && meta.mat.mapTag === 'CANVAS' && /_ManLift$/.test(meta.mat.mapName) && meta.authored && meta.authored.color === 'cccccc' && meta.authored.specular === 'cccccc' && meta.authored.shininess === 25, JSON.stringify({ mat: meta.mat, authored: meta.authored }));
   const di = await G(() => window.__game.debugInfo());
   check('debugInfo reports character 2 loaded with kick', di.character === 2 && di.characterLoaded === true && di.enemy.hasKick === true && di.enemy.kicking === false, JSON.stringify({ character: di.character, characterLoaded: di.characterLoaded, hasKick: di.enemy.hasKick }));
 }
@@ -138,11 +151,16 @@ section('switching cached hunters');
 {
   await clickDom('char-1'); await page.waitForTimeout(450);
   const a = await menuState();
-  const m1 = await G(() => { const e = window.__game.enemy; return { anim: e.animMode, walkRunning: e.walkAction.isRunning(), modelParented: e.model.parent === e.group, groupChildren: e.group.children.length }; });
-  check('picking the Boy back is instant: no kick, his model restored, saved choice = 1', a.selected === 1 && a.active.join() === 'char-1' && !a.hasKick && a.enemyChar === 1 && !a.loading && a.saved === '1' && /Boy/.test(a.status) && m1.modelParented && m1.groupChildren === 1 && m1.anim === 'walk', JSON.stringify({ ...a, errs: undefined, m1 }));
+  const m1 = await G(() => {
+    const e = window.__game.enemy; let mat = null;
+    e.model.traverse((o) => { if (!mat && o.isMesh) mat = o.material; });
+    return { anim: e.animMode, walkRunning: e.walkAction.isRunning(), modelParented: e.model.parent === e.group, groupChildren: e.group.children.length, baseWalkSpeed: e.baseWalkSpeed, color: mat.color.getHexString(), specular: mat.specular.getHexString(), shininess: mat.shininess, ei: mat.emissiveIntensity, emap: !!mat.emissiveMap, scale: e.model.scale.x };
+  });
+  check('picking the Boy back is instant: no kick, original Boy materials/scale restored untouched (cccccc, shininess 25, no emissive), saved choice = 1', a.selected === 1 && a.active.join() === 'char-1' && !a.hasKick && a.enemyChar === 1 && !a.loading && a.saved === '1' && /Boy/.test(a.status) && m1.modelParented && m1.groupChildren === 1 && m1.anim === 'walk' && m1.color === 'cccccc' && m1.specular === 'cccccc' && m1.shininess === 25 && m1.ei === 0 && m1.emap === false && Math.abs(m1.scale - 0.01) < 1e-6 && Math.abs(m1.baseWalkSpeed - 1.14) < 0.02, JSON.stringify({ ...a, errs: undefined, m1 }));
   await clickDom('char-2'); await page.waitForTimeout(450);
   const b = await menuState();
-  check('picking the Man again is instant from cache: kick restored, saved choice = 2', b.selected === 2 && b.active.join() === 'char-2' && b.hasKick && b.enemyChar === 2 && !b.loading && b.saved === '2', JSON.stringify({ ...b, errs: undefined }));
+  const m2 = await G(() => { const e = window.__game.enemy; let mat = null; e.model.traverse((o) => { if (!mat && o.isMesh) mat = o.material; }); return { color: mat.color.getHexString(), specular: mat.specular.getHexString(), shininess: mat.shininess, emap: !!mat.emissiveMap, ei: mat.emissiveIntensity, scale: e.model.scale.x, baseWalkSpeed: e.baseWalkSpeed }; });
+  check('picking the Man again is instant from cache: kick restored, look + height still applied, saved choice = 2', b.selected === 2 && b.active.join() === 'char-2' && b.hasKick && b.enemyChar === 2 && !b.loading && b.saved === '2' && m2.color === 'ffffff' && m2.specular === '080808' && m2.shininess === 4 && m2.emap && Math.abs(m2.ei - 0.11) < 1e-6 && Math.abs(m2.scale - 0.0115) < 1e-6 && Math.abs(m2.baseWalkSpeed - WALK2 * SCALE2) < 0.08, JSON.stringify({ ...b, errs: undefined, m2 }));
 }
 
 // ====================================================================== 5. Easy with the Man: dance + kick catch
@@ -180,7 +198,7 @@ section('Easy with the Man: music-box dance and kick catch');
     const base = { fov: +g.camera.fov.toFixed(2), cam: g.camera.position.toArray().map((v) => +v.toFixed(3)), yaw: +g.player.yaw.toFixed(3) };
     g.debugEnemy(0.75, 0, 12, 'PATROL');
     g.onCaught('caught');
-    const start = { state: g.state, kickDist: +(g._kickDist || 0).toFixed(2), kick: !!(g.catchInfo && g.catchInfo.kick), seq: g.debugInfo().catchSeq, fx: fx.className, kicking: e.kicking, anim: e.animMode, kickRunning: e.kickAction.isRunning() };
+    const start = { state: g.state, kickDist: +(g._kickDist || 0).toFixed(2), lookY: g._jsPos ? +g._jsPos.y.toFixed(2) : 0, kick: !!(g.catchInfo && g.catchInfo.kick), seq: g.debugInfo().catchSeq, fx: fx.className, kicking: e.kicking, anim: e.animMode, kickRunning: e.kickAction.isRunning() };
     g.debugAdvance(0.49, 1 / 60);
     const pre = { t: +g.catchInfo.time.toFixed(3), impacted: g.catchInfo.impacted, hit: fx.classList.contains('hit'), kickCls: fx.classList.contains('kick'), hidden: fx.classList.contains('hidden'), kickTime: +e.kickAction.time.toFixed(3), timeScale: e.kickAction.timeScale, fov: +g.camera.fov.toFixed(2), light: +g.jsLight.intensity.toFixed(2), cam: g.camera.position.toArray().map((v) => +v.toFixed(3)) };
     g.debugAdvance(0.02, 1 / 60);
@@ -194,7 +212,7 @@ section('Easy with the Man: music-box dance and kick catch');
     g.debugAdvance(0.10, 1 / 60);
     return { base, start, pre, hit, peak, hold, near, stateEnd: g.state, seqEnd: g.debugInfo().catchSeq, fxEnd: fx.className };
   });
-  check('catch: the Man starts his kick 2.4 m ahead and the scene-through overlay is on (kick mode, no hit yet)', k.start.state === 'caught' && k.start.kick && k.start.kickDist === 2.4 && k.start.seq && k.start.seq.kick === true && k.start.kicking && k.start.anim === 'kick' && k.start.kickRunning && /\bon\b/.test(k.start.fx) && /\bkick\b/.test(k.start.fx) && !/\bhit\b/.test(k.start.fx), JSON.stringify(k.start));
+  check('catch: the Man starts his kick 2.76 m ahead (2.4 × 1.15 height scale, look height 1.56) and the scene-through overlay is on (kick mode, no hit yet)', k.start.state === 'caught' && k.start.kick && k.start.kickDist === 2.76 && k.start.lookY > 1.53 && k.start.lookY < 1.59 && k.start.seq && k.start.seq.kick === true && k.start.kicking && k.start.anim === 'kick' && k.start.kickRunning && /\bon\b/.test(k.start.fx) && /\bkick\b/.test(k.start.fx) && !/\bhit\b/.test(k.start.fx), JSON.stringify(k.start));
   check('kick wind-up: at 0.49 s the boot has not landed yet (no hit class, fov still 72, camera still)', !k.pre.impacted && !k.pre.hit && !k.pre.hidden && k.pre.kickCls && Math.abs(k.pre.fov - k.base.fov) < 0.05 && Math.abs(k.pre.fov - 72) < 0.1 && Math.abs(k.pre.cam[2] - k.base.cam[2]) < 0.02 && k.pre.timeScale === 1 && k.pre.kickTime >= 0.44 && k.pre.kickTime <= 0.52, JSON.stringify(k.pre));
   check('impact at ~0.5 s: hit flash on, slow-motion hold, light spike, hurt flash', k.hit.impacted && k.hit.hit && k.hit.seq && k.hit.seq.impacted && k.hit.timeScale <= 0.08 && k.hit.light > 2.5 && k.hit.fov < 72, JSON.stringify(k.hit));
   check('impact kickback: camera punches back ~0.16 m, pops up ~0.05 m and fov punches in by 8', Math.abs(k.peak.cam[0] - k.base.cam[0]) < 0.06 && Math.abs(k.peak.cam[2] - (k.base.cam[2] - 0.16)) < 0.05 && Math.abs(k.peak.cam[1] - (k.base.cam[1] + 0.05)) < 0.03 && Math.abs(k.peak.fov - (k.base.fov - 8)) < 0.3, JSON.stringify({ base: k.base, peak: k.peak }));
@@ -231,7 +249,7 @@ section('reload with saved Man');
   await page.waitForTimeout(250);
   const p = await G(() => { const g = window.__game, i = g.debugInfo(); return { state: i.state, character: i.character, characterLoaded: i.characterLoaded, enemyChar: g._enemyAssets.meta.character, hasKick: i.enemy.hasKick, anim: i.enemy.anim, baseWalkSpeed: g.enemy.baseWalkSpeed, saved: localStorage.getItem('hollow-house-character-v1'), cards: [...document.querySelectorAll('.char-card')].map((e) => e.id + ':' + e.className), status: document.getElementById('char-status').textContent }; });
   console.log('start waited ms', waitMs, JSON.stringify(p));
-  check('clicking Start while the Man is still loading waits for him and starts the game with him', p.state === 'playing' && p.character === 2 && p.characterLoaded && p.enemyChar === 2 && p.hasKick && p.anim === 'walk' && p.saved === '2' && p.cards.every((c) => !/loading/.test(c)) && p.baseWalkSpeed > 1.4, JSON.stringify(p));
+  check('clicking Start while the Man is still loading waits for him and starts the game with him', p.state === 'playing' && p.character === 2 && p.characterLoaded && p.enemyChar === 2 && p.hasKick && p.anim === 'walk' && p.saved === '2' && p.cards.every((c) => !/loading/.test(c)) && Math.abs(p.baseWalkSpeed - 1.708) < 0.02, JSON.stringify(p));
   await G(() => window.__game._enterMenu());
   await page.waitForTimeout(300);
 }

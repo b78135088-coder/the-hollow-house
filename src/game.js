@@ -616,7 +616,7 @@ export class Game {
     if (blob) {
       blob.visible = true;
       blob.position.set(gp.x, gp.y + 0.022, gp.z);
-      const s = e.state === 'DANCE' ? 0.82 : 0.95;
+      const s = (e.state === 'DANCE' ? 0.82 : 0.95) * (e.modelScale || 1);
       blob.scale.set(s, s * 0.86, 1);
       blob.material.opacity = day ? 0.5 : 0.8;
     }
@@ -1428,11 +1428,14 @@ export class Game {
     const fx = fwd.x, fz = fwd.z, fl = Math.hypot(fx, fz) || 1;
     const nx = fx / fl, nz = fz / fl;
     // Character 2 (the Man) kicks: he starts a couple of metres out so the authored lunge brings the
-    // boot into frame. If a wall is right in front of the player, shorten the run-up so he never
-    // spawns inside geometry (the kick still connects, just closer).
+    // boot into frame. The start distance and look height scale with his display height so the
+    // taller body keeps the tuned framing and the boot still lands on the camera. If a wall is right
+    // in front of the player, shorten the run-up so he never spawns inside geometry (the kick still
+    // connects, just closer).
     let dist = 0.92;
     if (kick) {
-      dist = KICK_SEQ.startDist;
+      const ks = e.modelScale || 1;
+      dist = KICK_SEQ.startDist * ks;
       const gy0 = p.pos.y;
       const blockedAt = (d) => {
         const x = cam.position.x + nx * d, z = cam.position.z + nz * d;
@@ -1450,7 +1453,7 @@ export class Game {
     this._jsYaw = Math.atan2(-nx, -nz) + Math.PI;
     this.jsShake = 0;
     if (kick) {
-      this._jsPos = new THREE.Vector3(ex, gy + KICK_SEQ.lookY, ez);
+      this._jsPos = new THREE.Vector3(ex, gy + KICK_SEQ.lookY * (e.modelScale || 1), ez);
       this._jsCamBase = cam.position.clone(); this._jsBaseFov = cam.fov;
       this._jsDirX = nx; this._jsDirZ = nz; this._kickDist = dist;
       if (info) { info.kick = true; info.impacted = false; }

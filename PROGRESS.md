@@ -110,10 +110,22 @@ Status legend: [ ] not started, [~] in progress, [x] done and tested.
   catch and opaque flash unchanged (`info.kick=false`).
 - [x] Menu selector UI: `#char-select` panel above the note (amber active card, spinner, status line, error line),
   responsive ≤900 px (panel on top, note hidden), fits 1280×720, 900×700, 1280×600 and 390×844 in headless QA.
-- [x] `tests/character.mjs` (`npm run test:character`, 35 checks): default Boy, menu layout/responsive, Man lazy
-  load, clip/meta checks, cached switching, Easy dance + kick timeline + respawn, reload persistence with Start
+- [x] `tests/character.mjs` (`npm run test:character`, 36 checks): default Boy, menu layout/responsive, Man lazy
+  load, clip/meta checks, Man height/walk scaling + runtime look tune (and Boy's authored material/scale
+  untouched), cached switching, Easy dance + kick timeline + respawn, reload persistence with Start
   waiting for the load, failure fallback + retry. `debugInfo` adds `character`, `characterLoaded`, `catchSeq`,
   `enemy.kicking`, `enemy.hasKick`; e2e stays at 94/94 with `hasKick:false` for the default Boy.
+
+## Update: Man (character 2) look + height
+- [x] User feedback: the Man "looks too black and shiny" and "too small, he is a man". Scoped to character 2
+  only: display scale 1.15 (1.97 m, `meta.scale`), `enemy.modelScale`, walk playback rate `baseWalkSpeed × 1.15`
+  (1.708) so the feet still match AI speed, contact blob scaled with him; kick spawn distance 2.4 → 2.76 m and
+  look height 1.36 → 1.56 m so the tuned kick framing and boot impact stay the same.
+- [x] Runtime material tune for the Man (`MAN_LOOK` in `src/assets.js`, applied after FBXLoader's async texture
+  decode): base colour `#ffffff`, specular `#080808`, shininess 4 (no plastic shine), diffuse map lifted via
+  gamma 0.74 × gain 1.04 into a canvas texture reused as emissiveMap at 0.11. FBX files untouched; Boy's
+  authored material (`#cccccc`, shininess 25, no emissive) and 1.71 m scale remain byte-for-byte the same
+  behaviour. Verified visually in torch, dark and daylight plus kick frames at 0.30/0.44/0.52/0.62 s.
 
 ## Session log
 - Phase 0 completed; START received. User notes: no run clip, only walk; dance mesh differs from walk character.

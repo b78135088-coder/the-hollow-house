@@ -61,7 +61,8 @@ export class Enemy {
     if (this.kickAction) { this.kickAction.setLoop(THREE.LoopOnce, 1); this.kickAction.clampWhenFinished = true; }
     this.kicking = false;
     this.animMode = 'walk';
-    this.baseWalkSpeed = this.meta.walk.baseWalkSpeed || 1.14;
+    this.modelScale = this.meta.scale || 1;
+    this.baseWalkSpeed = (this.meta.walk.baseWalkSpeed || 1.14) * this.modelScale;
     this.blend = 0; // 0 walk, 1 dance
   }
   setCharacter(assets) {
