@@ -288,6 +288,19 @@ Status legend: [ ] not started, [~] in progress, [x] done and tested.
     up/down: mid-stair repath direction, single path, chase repath every 0.3 s with zero stuck, real CHASE
     catching a player mid-flight); `tests/character.mjs` updated for the 90 kg Man; `tests/android-hooks.mjs`
     +2 static manifest/version checks (16 checks).
+  - Results: `test:logic` 35/35, `test:hunter-stairs` 36/36, `test:character` 36/36, `test:android` 16/16,
+    `test:stairs` 23/23, `test:e2e` 94/94, `test:mobile` 67/67, `tests/check-extra.mjs` 3/3, packaged APK
+    `assets/www` booted headlessly into Easy with zero errors/missing requests.
+  - `npm run apk` -> `dist-apk/TheHollowHouse-v1.0.1.apk` (95,056,367 bytes, SHA-256
+    `1977CC321B4EEFF43D7865CDCA51CEB8C621CD5E80846EAF770EBB67FB8E4935`): `apksigner` v2 OK with the same
+    release key (cert SHA-256 `1bbcacff...`), `zipalign` OK, `aapt2` badging `com.hollowhouse.game` 1.0.1 (2),
+    screenOrientation = 6 (sensorLandscape), zero permissions (offline); bundled `assets/www` matches the fresh
+    Vite build (`index-DCrpeH7H.js`, `index-DDjur1Is.css`). One build attempt failed on a locked stale Gradle
+    incremental dir; stopped the daemon, removed `packageRelease` intermediates, rebuilt clean.
+  - Commit `cc98f07` pushed to `main` (Pages deploy run success, live site serves the new bundle); GitHub
+    Release `v1.0.1` published with `TheHollowHouse-v1.0.1.apk` (download URL verified, HTTP 200). Still
+    static/headless verification only: no physical Android device or emulator was available, so the landscape
+    lock on a real handset is enforced by the manifest but not observed on-device.
 
 ## Still unverified / not done
 - Real-GPU frame rate (only SwiftShader software rendering measured).
