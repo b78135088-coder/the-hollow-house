@@ -39,7 +39,7 @@ export class AudioEngine {
     this.ready = true;
   }
 
-  resume() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); }
+  resume() { if (this.ctx && this.ctx.state === 'suspended') { try { const p = this.ctx.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignore */ } } }
   applyVolumes() {
     if (!this.ready) return;
     this.master.gain.setTargetAtTime(this.volumes.master, this.ctx.currentTime, 0.03);

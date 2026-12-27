@@ -10,6 +10,7 @@ const boot = async () => {
   try {
     game = new Game();
     window.__game = game;
+    game.installHostHooks();
     await game.init();
     window.__ready = true;
   } catch (err) {

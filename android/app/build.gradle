@@ -1,0 +1,87 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.hollowhouse.game'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.hollowhouse.game'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+        resConfigs 'en'
+    }
+
+    signingConfigs {
+        release {
+            // Release keystore: kept locally in android/keystore/ (gitignored - never commit a signing key
+            // to a public repo) and refreshed in the local backups/ zip. Every build/update must be signed
+            // with this same key so newer APKs install over older ones.
+            // Override with HOLLOW_KEYSTORE / HOLLOW_STORE_PASS / HOLLOW_KEY_ALIAS / HOLLOW_KEY_PASS.
+            def ksFile = System.getenv('HOLLOW_KEYSTORE') ? file(System.getenv('HOLLOW_KEYSTORE')) : rootProject.file('keystore/hollow-release.jks')
+            if (ksFile.exists()) {
+                storeFile ksFile
+                storePassword System.getenv('HOLLOW_STORE_PASS') ?: 'hollowhouse'
+                keyAlias System.getenv('HOLLOW_KEY_ALIAS') ?: 'hollow'
+                keyPassword System.getenv('HOLLOW_KEY_PASS') ?: 'hollowhouse'
+            } else {
+                logger.warn("HollowHouse: release keystore not found at ${ksFile} - the release APK will be UNSIGNED")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (signingConfigs.release.storeFile != null) signingConfig signingConfigs.release
+        }
+        debug {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    packaging {
+        resources {
+            excludes += ['META-INF/**', '**/*.kotlin_metadata', '**/*.kotlin_module', 'DebugProbesKt.bin', 'kotlin-tooling-metadata.json']
+        }
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The web game (vite build -> ../dist) is copied into the APK's assets/www before every build.
+// Run `npm run build` in the repo root first (or use android/build-apk.ps1 which does both steps).
+// ---------------------------------------------------------------------------------------------------------------
+def webDist = rootProject.file('../dist')
+def webAssets = file('src/main/assets/www')
+tasks.register('syncWebAssets', Sync) {
+    description = 'Copies the built web game (dist/) into src/main/assets/www'
+    from webDist
+    into webAssets
+    // These alternative FBX variants are never requested by the game (src/assets.js only loads the
+    // *_basic_pbr files, dance_base and the three character2 files). They stay in public/ for the web
+    // build and the integrity manifest; leaving them out saves ~52 MB of APK.
+    exclude 'assets/fbx/character/character_base.fbx'
+    exclude 'assets/fbx/character/character_basic_shaded.fbx'
+    exclude 'assets/fbx/walk/walk_base.fbx'
+    exclude 'assets/fbx/walk/walk_basic_shaded.fbx'
+}
+tasks.named('preBuild').configure { dependsOn 'syncWebAssets' }

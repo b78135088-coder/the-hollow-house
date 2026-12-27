@@ -312,6 +312,16 @@ body.potato #fx-alert.chase { animation: none; opacity: 0.85; }
 .potato-chip .dot { width: 6px; height: 6px; border-radius: 50%; background: #8fb08a; box-shadow: 0 0 6px rgba(143, 176, 138, 0.8); }
 .potato-chip:active { background: rgba(30, 26, 20, 0.9); }
 
+/* HUD chips row: Guide minimize toggle + Potato chip */
+.hud-chips { align-self: flex-start; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; max-width: 100%; }
+.hud-chips .potato-chip { align-self: auto; }
+.guide-toggle { pointer-events: auto; display: inline-flex; align-items: center; gap: 5px; margin: 0; padding: 4px 9px;
+  background: rgba(10, 8, 6, 0.72); border: 1px solid rgba(217, 166, 90, 0.55); border-radius: 2px;
+  color: var(--amber-bright); font-family: var(--sans); font-size: 9.5px; letter-spacing: 0.16em; text-transform: uppercase; }
+.guide-toggle .gt-caret { display: inline-block; font-size: 9px; line-height: 1; transition: transform 0.12s; }
+#hud.guide-min .guide-toggle .gt-caret { transform: rotate(-90deg); }
+.guide-toggle:active { background: rgba(30, 26, 20, 0.9); }
+
 /* How-to list: touch steps are hidden on desktop and swapped in on touch devices */
 .touch-only { display: none; }
 body.is-touch .touch-only { display: block; }
@@ -340,6 +350,12 @@ body.is-touch .slider-row > span { grid-column: 1; grid-row: 1; }
 body.is-touch .slider-row > output { grid-column: 2; grid-row: 1; }
 body.is-touch .slider-row > input[type="range"], body.is-touch .slider-row > .seg { grid-column: 1 / -1; grid-row: 2; width: 100%; }
 body.is-touch .seg button { padding: 10px 8px; font-size: 13px; }
+body.is-touch .slider-row.guide-row { display: grid; grid-template-columns: 1fr 80px; }
+/* Settings on a phone now has 7 rows: keep Done / Defaults pinned to the bottom of the sheet so
+   they stay reachable without scrolling. */
+body.is-touch #screen-settings .row-end { position: sticky; bottom: 0; z-index: 2; margin-top: 10px; padding: 12px 0 2px;
+  background: linear-gradient(180deg, rgba(14, 11, 8, 0), rgba(13, 10, 8, 0.98) 45%); }
+body.is-touch .settings-grid { gap: 12px; }
 body.is-touch .howto-grid { grid-template-columns: 1fr; gap: 14px; }
 /* Long How-to sheet on a phone: keep Back reachable at the bottom of the scroll area */
 body.is-touch #btn-howto-close { position: sticky; bottom: 0; width: 100%; background: linear-gradient(180deg, rgba(30, 23, 15, 0.98), rgba(14, 11, 8, 0.99)); box-shadow: 0 -14px 18px rgba(10, 8, 6, 0.9); }
@@ -349,7 +365,6 @@ body.is-touch .sheet { overflow-x: hidden; }
 body.is-touch .slider-row input[type="range"] { height: 34px; }
 body.is-touch .seg button { min-height: 40px; padding: 8px 12px; }
 body.is-touch .kp-grid button { padding: 16px 0; font-size: 22px; }
-body.is-touch .settings-grid { gap: 16px; }
 body.is-touch .kp-hint { display: none; }
 body.is-touch .kp-x { font-size: 20px; padding: 6px 10px; }
 body.is-touch .btn { padding: 15px 18px; }
@@ -371,6 +386,22 @@ body.touch-on #tut-text { font-size: 11px; line-height: 1.35; }
 body.touch-on .status-row { font-size: 10px; padding: 1px 0; }
 body.touch-on .status-row .k { font-size: 8.5px; }
 body.touch-on #hud-hint { position: absolute; top: 100%; right: 0; margin-top: 5px; width: max-content; max-width: 58vw; font-size: 10px; padding: 4px 8px; animation: none; line-height: 1.3; }
+/* Guide chips on touch: comfortable tap targets */
+body.touch-on .guide-toggle, body.touch-on .potato-chip { min-height: 28px; padding: 5px 10px; font-size: 9.5px; }
+
+/* Guide boxes minimized (touch): the objectives panel shrinks to the single current step and the
+   tutorial / hint boxes are hidden, leaving the view clear. Toggled by the HUD "Guide" chip or
+   Settings > Guide Boxes. Desktop (no touch-on) is untouched. */
+body.touch-on #hud.guide-min #hud-objectives { background: transparent; border-color: transparent; box-shadow: none; padding: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
+body.touch-on #hud.guide-min #hud-objectives .panel-title { display: none; }
+body.touch-on #hud.guide-min #obj-list li { display: none; }
+body.touch-on #hud.guide-min #obj-list li.active { display: flex; align-items: baseline; gap: 5px; max-width: 100%;
+  background: rgba(10, 8, 6, 0.74); border: 1px solid var(--panel-line); border-radius: 2px; padding: 4px 8px;
+  font-size: 10.5px; line-height: 1.3; color: var(--bone); }
+body.touch-on #hud.guide-min #obj-list li.active .txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+body.touch-on #hud.guide-min #obj-list li.active em { display: none; }
+body.touch-on #hud.guide-min #hud-tutorial { display: none; }
+body.touch-on #hud.guide-min #hud-hint { display: none !important; }
 
 body.touch-on #hud-bottom { left: 50%; bottom: max(8px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: auto; max-width: 46vw; gap: 6px; }
 body.touch-on #hud-hotbar { gap: 6px; }

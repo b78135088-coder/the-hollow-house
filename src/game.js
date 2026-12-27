@@ -14,7 +14,7 @@ import { QUALITY, detectDevice, qualityDef, pixelRatioFor, tuneForDevice } from 
 import { TouchControls } from './touch.js';
 import { setTextureScale } from './textures.js';
 
-const DEFAULT_SETTINGS = { master: 0.85, sfx: 0.9, music: 0.75, sens: 2.2, bright: 1.0, quality: 'high' };
+const DEFAULT_SETTINGS = { master: 0.85, sfx: 0.9, music: 0.75, sens: 2.2, bright: 1.0, quality: 'high', guide: 'full' };
 // Character 2 catch (the kick): the man steps in from a short run-up, kicks the camera at K.impact,
 // then the kick continues in slow motion for the rest of the sequence.
 const KICK_SEQ = { startDist: 2.4, lookY: 1.36, impact: 0.5, holdScale: 0.07, total: 1.72 };
@@ -270,6 +270,7 @@ export class Game {
       if (this.jsLight && this.jsLight.parent !== host) host.add(this.jsLight);
     }
     this.ui.setPotatoChip(potato && this.state === 'playing');
+    this.ui.setGuideMinimized(s.guide === 'min');
     if (typeof document !== 'undefined') {
       document.body.classList.toggle('potato', potato);
       document.body.classList.toggle('q-low', q.id === 'low');
@@ -325,6 +326,7 @@ export class Game {
     if (!this.touchUI) return;
     const on = this._isTouchActive() && this.state === 'playing' && !this.ui.modal && !this.ui.overlay && !this.finalDance;
     this.touchUI.setVisible(on);
+    this.ui.setGuideToggle(on);
     if (!on) return;
     const p = this.player, e = this.enemy;
     const uses = this.deviceUsesLeft;
@@ -441,7 +443,15 @@ export class Game {
     });
     ui.on('setting', (key, val) => {
       if (key === 'quality') this.potatoAuto = false;   // explicit choice from now on
+      if (key === 'guide') val = val === 'min' ? 'min' : 'full';
       this.settings[key] = val; this._applySettings(true);
+    });
+    ui.on('toggleGuide', () => {
+      // HUD Guide chip (touch): flip between the full guide boxes and the minimized one-line objective.
+      this.settings.guide = this.settings.guide === 'min' ? 'full' : 'min';
+      this._applySettings(true);
+      this.ui.applySettingsToControls(this.settings);
+      this._saveSettings();
     });
     ui.on('saveSettings', () => this._saveSettings());
     ui.on('chipSettings', () => {
@@ -518,6 +528,30 @@ export class Game {
     this._syncTouchHud();
     this.audio.play('ui');
     this._lockPointer();
+  }
+
+  // ====================================================================== host app hooks (Android WebView)
+  // Hardware / gesture Back: close whatever is open, else pause. Returns false when there is
+  // nothing left to close, so the host app can leave the game. Desktop browsers never call this.
+  androidBack() {
+    if (!this.ready) return false;
+    const ui = this.ui;
+    if (ui.modal) { this.closeModal(); return true; }
+    if (ui.overlay === 'settings') { this.ui.closeSettings(); this._syncTouchHud(); return true; }
+    if (ui.overlay === 'howto') { this.ui.closeOverlay(); this._syncTouchHud(); return true; }
+    if (ui.overlay === 'pause') { this.resume(); return true; }
+    if (this.state === 'playing') { this.pause(); return true; }
+    if (this.state === 'paused') { this.resume(); return true; }
+    return false;
+  }
+  // App moved to the background / came back: pause audio and don't let the clock jump on return.
+  appBackground() { this.suspendAudio(); }
+  appForeground() { this.last = performance.now(); this.audio.resume(); }
+  suspendAudio() { try { if (this.audio && this.audio.ctx && this.audio.ctx.suspend) this.audio.ctx.suspend(); } catch (e) { /* ignore */ } }
+  installHostHooks() {
+    window.__hollowBack = () => this.androidBack();
+    window.__hollowAppPause = () => this.appBackground();
+    window.__hollowAppResume = () => this.appForeground();
   }
 
   // ====================================================================== game start / reset

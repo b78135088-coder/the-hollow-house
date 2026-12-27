@@ -26,7 +26,10 @@
 
     <div id="hud-top-left">
       <!-- badge text is set by the game --><div class="hud-badge" id="hud-mode">EASY · NIGHT 1 / 5</div>
-      <button id="potato-chip" class="potato-chip hidden" title="Potato graphics are on. Tap to open Settings."><span class="dot"></span>POTATO GRAPHICS</button>
+      <div class="hud-chips">
+        <button id="guide-toggle" class="guide-toggle hidden" type="button" aria-expanded="true" aria-controls="hud-objectives" title="Minimize the guide boxes"><span class="gt-caret">▾</span><span class="gt-text">Guide</span></button>
+        <button id="potato-chip" class="potato-chip hidden" title="Potato graphics are on. Tap to open Settings."><span class="dot"></span>POTATO GRAPHICS</button>
+      </div>
       <div class="panel" id="hud-objectives">
         <div class="panel-title">Escape the House</div>
         <ul id="obj-list"></ul>
@@ -200,8 +203,11 @@
         <div class="slider-row"><span>Graphics Quality</span>
           <div class="seg" id="set-quality"><button data-q="potato">Potato</button><button data-q="low">Low</button><button data-q="high">High</button></div><output id="out-quality"></output>
         </div>
+        <div class="slider-row guide-row touch-only"><span>Guide Boxes</span>
+          <div class="seg" id="set-guide"><button data-g="full">Full</button><button data-g="min">Minimized</button></div><output id="out-guide"></output>
+        </div>
       </div>
-      <p class="small muted">High is the full PC look. Low disables shadows and lowers render resolution for weaker PCs. <b>Potato</b> is built for 4 GB RAM phones: tiny dynamic render resolution, no shadows, no extra render pass and only the nearest room lights. Phones and tablets also get touch controls. Changes apply immediately and are saved in this browser.</p>
+      <p class="small muted">High is the full PC look. Low disables shadows and lowers render resolution for weaker PCs. <b>Potato</b> is built for 4 GB RAM phones: tiny dynamic render resolution, no shadows, no extra render pass and only the nearest room lights. Phones and tablets also get touch controls. <b>Guide Boxes: Minimized</b> shrinks the objectives panel to the current step and hides the tutorial and hint boxes, leaving the view clear. Changes apply immediately and are saved on this device.</p>
       <div class="row-end">
         <button id="btn-settings-defaults" class="btn">Defaults</button>
         <button id="btn-settings-close" class="btn primary">Done</button>

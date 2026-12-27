@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adaptive icon foreground: a dark house with a warm amber roof and lit windows (108 x 108, safe zone ~66 dp). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- chimney -->
+    <path
+        android:fillColor="#8A6A3C"
+        android:pathData="M64,36 h6 v12 h-6 z" />
+
+    <!-- roof -->
+    <path
+        android:fillColor="#E0B36A"
+        android:pathData="M54,30 L80,53 L76,53 L76,56 L32,56 L32,53 L28,53 Z" />
+
+    <!-- body -->
+    <path
+        android:fillColor="#1B1712"
+        android:strokeColor="#E0B36A"
+        android:strokeWidth="1.6"
+        android:pathData="M33,55 h42 v22 h-42 z" />
+
+    <!-- windows -->
+    <path
+        android:fillColor="#FFD98A"
+        android:pathData="M38,60 h9 v8 h-9 z" />
+    <path
+        android:fillColor="#FFD98A"
+        android:pathData="M61,60 h9 v8 h-9 z" />
+    <path
+        android:strokeColor="#1B1712"
+        android:strokeWidth="1.4"
+        android:pathData="M42.5,60 v8 M38,64 h9 M65.5,60 v8 M61,64 h9" />
+
+    <!-- door -->
+    <path
+        android:fillColor="#FFD98A"
+        android:pathData="M50,67 h8 v10 h-8 z" />
+
+    <!-- ground line -->
+    <path
+        android:fillColor="#E0B36A"
+        android:pathData="M33,77 h42 v2 h-42 z" />
+</vector>

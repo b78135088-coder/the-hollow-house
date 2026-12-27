@@ -12,3 +12,15 @@ backups/
 /*.zip
 /base.fbx
 /character2/
+
+# Android build outputs (the APK itself and the synced web assets are generated)
+/android/.gradle/
+/android/build/
+/android/app/build/
+/android/local.properties
+/android/app/src/main/assets/www/
+# release signing key: kept on the build machine (and in local backups), never committed to a public repo
+/android/keystore/
+
+# built APKs (published as GitHub Release assets)
+/dist-apk/

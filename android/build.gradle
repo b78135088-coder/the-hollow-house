@@ -1,0 +1,4 @@
+// Top-level build file for THE HOLLOW HOUSE Android wrapper (a thin WebView shell around the Vite build).
+plugins {
+    id 'com.android.application' version '8.7.3' apply false
+}

@@ -72,6 +72,13 @@ export class UI {
     if (drop) drop.addEventListener('click', () => { this._emit('uiSound'); this._emit('dropFromBag'); });
     const chip = $('potato-chip');
     if (chip) chip.addEventListener('click', (e) => { e.preventDefault(); this._emit('uiSound'); this._emit('chipSettings'); });
+    const gt = $('guide-toggle');
+    if (gt) gt.addEventListener('click', (e) => { e.preventDefault(); this._emit('uiSound'); this._emit('toggleGuide'); });
+    document.querySelectorAll('#set-guide button').forEach((b) => b.addEventListener('click', () => {
+      this._emit('uiSound'); this._emit('setting', 'guide', b.dataset.g);
+      document.querySelectorAll('#set-guide button').forEach((x) => x.classList.toggle('active', x === b));
+      this._refreshSettingOutputs();
+    }));
   }
 
   // Touch-device layout flags + copy. `device` comes from detectDevice() in quality.js.
@@ -85,6 +92,19 @@ export class UI {
   }
   setPotatoChip(on) {
     const el = $('potato-chip'); if (el) el.classList.toggle('hidden', !on);
+  }
+  // Touch HUD: the Guide chip is only offered while playing on a touch device (desktop has no toggle).
+  setGuideToggle(on) {
+    const el = $('guide-toggle'); if (el) el.classList.toggle('hidden', !on);
+  }
+  // Guide boxes minimized: objectives shrink to the current step, tutorial + hint boxes hide.
+  setGuideMinimized(on) {
+    const hud = $('hud'); if (hud) hud.classList.toggle('guide-min', !!on);
+    const el = $('guide-toggle');
+    if (el) {
+      el.setAttribute('aria-expanded', on ? 'false' : 'true');
+      el.title = on ? 'Show the full guide boxes' : 'Minimize the guide boxes';
+    }
   }
 
   // ------------------------------------------------------------- screens
@@ -230,11 +250,15 @@ export class UI {
     const q = document.querySelector('#set-quality button.active');
     const oq = $('out-quality');
     if (oq && q) oq.textContent = q.dataset.q === 'high' ? 'High' : q.dataset.q === 'potato' ? 'Potato' : 'Low';
+    const g = document.querySelector('#set-guide button.active');
+    const og = $('out-guide');
+    if (og) og.textContent = g && g.dataset.g === 'min' ? 'Minimized' : 'Full';
   }
   applySettingsToControls(s) {
     $('set-master').value = s.master; $('set-sfx').value = s.sfx; $('set-music').value = s.music;
     $('set-sens').value = s.sens; $('set-bright').value = s.bright;
     document.querySelectorAll('#set-quality button').forEach((b) => b.classList.toggle('active', b.dataset.q === s.quality));
+    document.querySelectorAll('#set-guide button').forEach((b) => b.classList.toggle('active', b.dataset.g === (s.guide === 'min' ? 'min' : 'full')));
     this._refreshSettingOutputs();
   }
 

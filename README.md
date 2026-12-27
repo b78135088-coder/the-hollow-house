@@ -1,6 +1,6 @@
 # THE HOLLOW HOUSE
 
-A first-person Three.js horror escape game for desktop browsers — with a **mobile-friendly version** (touch controls + a **Potato** graphics preset for 4 GB RAM phones). You wake in the foyer of a rotting house.
+A first-person Three.js horror escape game for desktop browsers — with a **mobile-friendly version** (touch controls + a **Potato** graphics preset for 4 GB RAM phones) and a **signed offline Android APK** (see *Android APK* below). You wake in the foyer of a rotting house.
 Pick who hunts you on the main menu: the Boy in a burgundy tracksuit, or the Man who walks in and kicks.
 Either one roams the three floors and the yard. Find the padlock key, enter the keypad code, pry off three
 planks, cut the alarm and unlock the front door with the master key — before your fifth night runs out.
@@ -44,6 +44,31 @@ npm run preview      # -> http://127.0.0.1:4173
 Pushing to `main` on GitHub automatically rebuilds `dist/` and deploys the game to GitHub Pages through
 `.github/workflows/deploy.yml` (asset URLs are relative, so the build works under the `/<repo>/` sub-path).
 
+## Android APK
+
+A signed Android app (Android 8.0+ / API 26+) is attached to the
+[GitHub Releases page](https://github.com/b78135088-coder/the-hollow-house/releases): download
+`TheHollowHouse-v1.0.0.apk` on your phone and open it (allow "install unknown apps" for the browser or file
+manager when Android asks). It is the same game as the website, bundled **offline** inside the APK — there is
+no INTERNET permission, no ads and no network requests. Touch controls and Potato are on by default, the
+screen stays awake, the game is fullscreen edge-to-edge (camera cut-outs are padded around), the hardware /
+gesture **Back** button closes panels first, then pauses, then resumes, and only leaves the app when there is
+nothing left to close, and audio suspends while the app is in the background.
+
+To build it yourself (Windows, JDK 17 + Android SDK platform 35 / build-tools 35.0.0 + Node.js):
+
+```powershell
+npm run apk     # = powershell -ExecutionPolicy Bypass -File android/build-apk.ps1
+```
+
+The script runs `npm run build`, copies `dist/` into the APK assets (the four FBX variants the game never
+loads are left out, saving ~52 MB), runs Gradle `assembleRelease` (R8 minify + resource shrink), signs the APK,
+copies it to `dist-apk/TheHollowHouse-v<version>.apk` and verifies it with `zipalign` + `apksigner`. The release
+signing key lives in `android/keystore/hollow-release.jks` (gitignored — a signing key is never committed to a
+public repo; it is included in the local `backups/` zip) and can be overridden with `HOLLOW_KEYSTORE`,
+`HOLLOW_STORE_PASS`, `HOLLOW_KEY_ALIAS`, `HOLLOW_KEY_PASS`. Keep that keystore: every update must be signed with
+the same key to install over the previous APK.
+
 Click **Tutorial**, **Easy** or **Daylight** on the main menu, click the house to capture the mouse, and play.
 Under **Choose your hunter** pick **The Boy** or **The Man** before starting (see *The two hunters* below).
 Press `Esc` to pause. When you first start, a black loading screen appears for ~20-40 s while the
@@ -80,6 +105,7 @@ the mouse + keyboard + pointer-lock controls above are used unchanged.
 | **♫** | Wind the music box (shows dim when empty, purple while he dances) |
 | **BAG** | Notebook; while holding an item a **Drop** button appears in it (same as `G`) |
 | **II** | Pause (Resume, Settings, Restart, Quit) |
+| **Guide** chip (top-left, next to the Potato chip) | Minimize the guide boxes: the objectives panel shrinks to the current step and the tutorial/hint boxes hide, leaving the view clear. Same option in Settings → **Guide Boxes** (Full / Minimized), remembered on the device. Desktop is unchanged |
 | Keypad / menus | All buttons, keypad keys and sliders work by tap |
 
 ## Graphics presets (High / Low / Potato)
@@ -251,7 +277,9 @@ src/game.js           orchestration: day cycle, hunter choice, interactions, puz
 src/main.js           entry point, error reporting (window.__errors, window.__bootError)
 public/assets/fbx/    unmodified FBX copies: walk/dance/character/ (the Boy) and character2/ (the Man)
 public/assets/ui/     enemy-1.png / enemy-2.png menu portraits for the hunter selector
-tests/                logic, character, probe, smoke, e2e and visual QA scripts
+android/              Android shell: MainActivity.java (WebView + offline asset loader + Back/background hooks),
+                      Manifest (no permissions), adaptive icon, build-apk.ps1, gradle project; keystore/ is local
+tests/                logic, character, mobile, android-hooks, probe, smoke, e2e and visual QA scripts
 screenshots/          QA screenshots and reports (local, not committed)
 .github/workflows/    deploy.yml — builds and publishes to GitHub Pages on push to main
 PLAN.md, PROGRESS.md  working plan and progress log
@@ -265,8 +293,10 @@ With the dev server running on `http://127.0.0.1:5173`:
 npm run test:logic    # Node-only: layout solvability (400 seeds), nav connectivity, config invariants (35 checks)
 npm run test:e2e      # headless Chrome playthrough, incl. Daylight, respawn & pursuit -> screenshots/e2e-report.json (94 checks)
 npm run test:character # character selector, lazy load, persistence, failure fallback, Man look/height, the Man's dance + kick catch (36 checks)
-npm run test:mobile   # headless 4 GB Android phone (390x844 touch) + 4 GB desktop: auto Potato, touch stick/look/buttons, dynamic resolution, desktop unchanged (60 checks)
+npm run test:mobile   # headless 4 GB Android phone (390x844 touch) + 4 GB desktop: auto Potato, touch stick/look/buttons, Guide minimize chip + setting, dynamic resolution, desktop unchanged (67 checks)
+npm run test:android  # Android WebView host hooks in a headless phone viewport: Back closes panels/pauses/resumes, app pause suspends audio, app resume wakes audio + resets the frame clock (14 checks)
 npm run test:stairs   # basement-stair floor cut-out: terrain hole + raycasts + walking down the cellar stairs on PC (W) and phone (thumb stick) (23 checks)
+npm run apk           # build + sign + verify the Android APK -> dist-apk/TheHollowHouse-v<version>.apk (see Android APK)
 node tests/check-extra.mjs # enemy opens doors, walk anim rate follows speed, garden door + yard
 node tests/visual.mjs # enemy/room screenshots (night) -> screenshots/visual-*.png
 node tests/visual-day.mjs # Daylight mode screenshots -> screenshots/day-*.png
@@ -289,6 +319,10 @@ Launch flags and Chrome path are at the top of each test (`C:/Program Files/Goog
   emulation only (not on a physical phone).
 - On the very first mobile load the ~110 MB character FBX files still have to be downloaded and parsed, which
   on a slow phone connection and low-end CPU can take a while; the loading screen stays up until it is ready.
+- The Android APK was verified statically (`apksigner` v2 signature, `zipalign`, `aapt2` badging, bundled
+  `assets/www` = Vite build minus the four unused FBX variants) and its WebView hooks (`window.__hollowBack`,
+  `__hollowAppPause`, `__hollowAppResume`) were tested headlessly in Chrome at a phone viewport; no Android
+  device or emulator was available, so it has not been installed/launched on a real handset yet.
 
 ## Fixed: basement stairs floor
 

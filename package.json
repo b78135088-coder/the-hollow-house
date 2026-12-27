@@ -12,7 +12,9 @@
     "test:e2e": "node tests/e2e.mjs",
     "test:character": "node tests/character.mjs",
     "test:mobile": "node tests/mobile.mjs",
-    "test:stairs": "node tests/basement-stairs.mjs"
+    "test:stairs": "node tests/basement-stairs.mjs",
+    "test:android": "node tests/android-hooks.mjs",
+    "apk": "powershell -ExecutionPolicy Bypass -File android/build-apk.ps1"
   },
   "dependencies": {
     "three": "^0.188.0"

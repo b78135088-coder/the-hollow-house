@@ -187,6 +187,51 @@ Status legend: [ ] not started, [~] in progress, [x] done and tested.
 - [x] Regression: `test:logic`, `test:e2e` (94/94), `test:character` (36/36), `test:mobile` (60/60),
   `test:stairs` (23/23), `npm run build`; docs updated; published to GitHub Pages.
 
+## Update: Android APK + touch Guide minimize (wrapper started by another model, finished and verified)
+- [x] `android/` — thin Android WebView shell around the same Vite build (package `com.hollowhouse.game`,
+  label "The Hollow House", version 1.0.0 / code 1, minSdk 26 = Android 8.0, compile/targetSdk 35, Gradle 8.9,
+  AGP 8.7.3, Java 17). `MainActivity.java`: hardware-accelerated WebView loading the bundled offline game from
+  APK assets through `WebViewAssetLoader` (`https://appassets.androidplatform.net/assets/www/index.html`), so
+  localStorage (settings, chosen hunter) works as on the web; no INTERNET permission and no network access;
+  fullscreen immersive edge-to-edge with display-cut-out padding, screen kept on; adaptive vector icon (house
+  with amber roof + lit windows); R8 minify + resource shrink; WebView renderer-crash recreation. Back goes
+  through `window.__hollowBack()` (close modal → close Settings/How-to → return from Settings to pause → resume
+  pause, pause/resume while playing; returns false on the menu so the host app leaves). `onPause`/`onResume`
+  call `window.__hollowAppPause()` / `__hollowAppResume()` (AudioContext suspended; frame clock reset so no
+  time jump; WebView timers paused).
+- [x] `src/game.js` `installHostHooks()` (called from `src/main.js` before `init`) installs the three hooks;
+  `src/audio.js` `resume()` swallows a rejected `resume()` promise (WebView autoplay policies).
+- [x] `android/app/build.gradle` task `syncWebAssets` copies `dist/` into `android/app/src/main/assets/www`
+  before every build and excludes the four FBX variants the game never requests (`character_base`,
+  `character_basic_shaded`, `walk_base`, `walk_basic_shaded`) — 12 files instead of 16, ~52 MB smaller APK.
+  Every FBX the game loads is packaged (Boy walk/dance, Man walk/dance/kick). Verified by serving the packaged
+  `assets/www` tree as `/www/` to headless Chrome (headless phone emulation, fresh install): boots in Potato
+  with the host hooks present, starts Easy with the Boy, loads the Man and starts Easy with him (kick clip
+  loaded), zero missing requests and zero console/page errors.
+- [x] `android/build-apk.ps1` / `npm run apk`: `npm run build` → Gradle `assembleRelease` → copy to
+  `dist-apk/TheHollowHouse-v<version>.apk` → `zipalign -c 4` + `apksigner verify` (deletes the output and
+  fails if the APK is unsigned or misaligned). Release signing key `android/keystore/hollow-release.jks` stays
+  local and gitignored (included in the backups zip; env overrides `HOLLOW_KEYSTORE`, `HOLLOW_STORE_PASS`,
+  `HOLLOW_KEY_ALIAS`, `HOLLOW_KEY_PASS`). Key: RSA 2048, DN `CN=The Hollow House, OU=Game, O=Hollow House,
+  C=US`, certificate SHA-256 `1bbcacff5322ca8b8111e414bd3f5f46fa8b984270ec215a0f35ce6b614b9439`. APK signed
+  with APK Signature Scheme v2 and zipaligned.
+- [x] Touch-only **Guide** minimize (the other model's in-progress feature, completed and tested): HUD
+  **Guide** chip next to the Potato chip, plus Settings → Guide Boxes (Full / Minimized), default Full, saved
+  as `settings.guide` in `localStorage`. Minimized leaves the objectives panel showing only the current step
+  and hides the tutorial and hint boxes (`#hud.guide-min`, CSS scoped to `body.touch-on`), leaving the
+  top-left of a phone screen clear; desktop is untouched. `tests/mobile.mjs` grew from 60 to 67 checks.
+- [x] `tests/android-hooks.mjs` (`npm run test:android`, 14 checks, headless 390×844 phone): hooks installed,
+  clean Potato boot on a fresh install, Back on the menu returns false, Back closes How-to and Settings, Easy
+  starts, Back pauses and resumes, Back closes the notebook first, Back in Settings (from pause) returns to
+  the pause screen, second Back resumes, app pause suspends the AudioContext, app resume wakes audio and
+  resets the frame clock, no runtime errors.
+- [x] Verified: `test:logic` pass, `test:android` 14/14, `test:mobile` 67/67, `test:e2e` 94/94,
+  `test:character` 36/36, `test:stairs` 23/23; `npm run apk` → `dist-apk/TheHollowHouse-v1.0.0.apk`
+  (95,056,191 bytes / 90.65 MB, SHA-256 `ED60997A9F91F5D6E47D5D72DA414C4C5CBDC90A4009AEC83FA826857B32071A`),
+  `apksigner` v2 + `zipalign` OK, `aapt2` badging `com.hollowhouse.game` 1.0.0 (1), minSdk 26, targetSdk 35,
+  no requested permissions; bundled `www` matches `dist/` minus the four unused FBX files. Published as GitHub
+  Release `v1.0.0` with the APK attached.
+
 ## Session log
 - Phase 0 completed; START received. User notes: no run clip, only walk; dance mesh differs from walk character.
 - Implemented all modules, wrote tests, ran headless smoke + probe, then full E2E.
@@ -218,9 +263,21 @@ Status legend: [ ] not started, [~] in progress, [x] done and tested.
   GitHub. Completed character selector + lazy load + persistence + kick catch sequence; fixed walk-speed
   measurement for the Man's larger hips track; made the kick overlay see-through so the authored kick is
   visible; headless QA + full regression green; build, docs, backup and Pages deploy refreshed.
+- Update (other model paused mid-way): Android APK project. Located the half-finished `android/` wrapper and
+  the WebView host hooks / touch Guide feature left uncommitted; finished them (test:android passes, Guide
+  minimize tested), added `zipalign` + `apksigner` verification to `build-apk.ps1`, gitignored the release
+  keystore, ran all six suites (logic, android 14/14, mobile 67/67, e2e 94/94, character 36/36, stairs 23/23),
+  rebuilt and verified the signed APK through `npm run apk`, published GitHub Release `v1.0.0` with
+  `TheHollowHouse-v1.0.0.apk`, refreshed README/PROGRESS and the backup zip.
 
 ## Still unverified / not done
 - Real-GPU frame rate (only SwiftShader software rendering measured).
 - Human listening test of procedural audio; physical mouse pointer-lock feel.
 - The Man's kick was verified through deterministic headless frames (`screenshots/_qa-kick2-*.png`) and timing
   assertions, not played by hand on a real GPU.
+- The Android APK has not been installed or launched on a physical Android device or emulator (none available
+  on this machine): it is verified statically (`apksigner` v2, `zipalign`, `aapt2` badging, APK asset list)
+  and through headless Chrome tests of the host hooks and of the packaged `assets/www` bundle.
+- Android build signing was only exercised on this PC: `android/keystore/hollow-release.jks` is local
+  (gitignored), so a fresh clone builds an unsigned release APK unless that keystore is restored or the
+  `HOLLOW_KEYSTORE` / `HOLLOW_STORE_PASS` / `HOLLOW_KEY_ALIAS` / `HOLLOW_KEY_PASS` variables are set.

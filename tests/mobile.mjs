@@ -141,6 +141,65 @@ const mobileLogs = [];
   check('390x844: joystick and pad stay inside the screen corners', rS && rS.x >= 0 && rS.bottom <= 844 && rP && rP.x > 200 && rP.right <= 390 && rP.bottom <= 844, JSON.stringify({ rS, rP }));
   await page.screenshot({ path: 'screenshots/mobile-potato-portrait.png' });
 
+  // ---- guide boxes: HUD "Guide" chip minimizes them; Settings > Guide Boxes does the same and remembers
+  const gFull = await G(() => {
+    const vis = (sel) => { const el = document.querySelector(sel); return !!el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().width > 0; };
+    const obj = document.getElementById('hud-objectives').getBoundingClientRect();
+    const gt = document.getElementById('guide-toggle').getBoundingClientRect();
+    return { guide: window.__game.settings.guide, toggleVis: vis('#guide-toggle'), chipVis: vis('#potato-chip'), expanded: document.getElementById('guide-toggle').getAttribute('aria-expanded'),
+      items: [...document.querySelectorAll('#obj-list li')].filter((li) => getComputedStyle(li).display !== 'none').length,
+      objH: Math.round(obj.height), objW: Math.round(obj.width), hintVis: vis('#hud-hint'),
+      gt: { x: Math.round(gt.x), y: Math.round(gt.y), w: Math.round(gt.width), h: Math.round(gt.height) } };
+  });
+  check('Guide chip sits on the phone HUD next to the Potato chip (touch-size target); guide starts full', gFull.guide === 'full' && gFull.toggleVis && gFull.chipVis && gFull.expanded === 'true' && gFull.items >= 5 && gFull.objH > 60 && gFull.gt.h >= 28 && gFull.gt.x >= 0 && gFull.gt.y > 0, JSON.stringify(gFull));
+  await tapSel(page, '#guide-toggle');
+  await page.waitForTimeout(200);
+  const gMin = await G((key) => {
+    const vis = (sel) => { const el = document.querySelector(sel); return !!el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().width > 0; };
+    const panel = document.getElementById('hud-objectives'), pr = panel.getBoundingClientRect();
+    const visItems = [...document.querySelectorAll('#obj-list li')].filter((li) => getComputedStyle(li).display !== 'none');
+    const tut = document.getElementById('hud-tutorial'); tut.classList.remove('hidden');
+    const tutDisplay = getComputedStyle(tut).display; tut.classList.add('hidden');
+    let saved = null; try { saved = JSON.parse(localStorage.getItem(key)); } catch (e) { /* ignore */ }
+    return { guide: window.__game.settings.guide, cls: document.getElementById('hud').classList.contains('guide-min'), expanded: document.getElementById('guide-toggle').getAttribute('aria-expanded'),
+      items: visItems.length, activeText: visItems[0] ? visItems[0].textContent.trim() : '', activeCls: visItems[0] ? visItems[0].classList.contains('active') : false,
+      objH: Math.round(pr.height), objW: Math.round(pr.width), objBg: getComputedStyle(panel).backgroundColor, hintVis: vis('#hud-hint'), tutDisplay,
+      titleDisplay: getComputedStyle(panel.querySelector('.panel-title')).display, savedGuide: saved && saved.guide, toggleVis: vis('#guide-toggle') };
+  }, SAVE_KEY);
+  check('tapping Guide minimizes the boxes: one-line current objective, tutorial + hint hidden, saved', gMin.guide === 'min' && gMin.cls && gMin.expanded === 'false' && gMin.toggleVis && gMin.items === 1 && gMin.activeCls && gMin.activeText.length > 3 &&
+    gMin.objH < gFull.objH - 30 && gMin.objBg === 'rgba(0, 0, 0, 0)' && gMin.titleDisplay === 'none' && gMin.hintVis === false && gMin.tutDisplay === 'none' && gMin.savedGuide === 'min', JSON.stringify({ ...gMin, fullObjH: gFull.objH }));
+  const rLMin = await rect(page, '#hud-top-left');
+  check('minimized guide leaves the top-left of the phone view clear (stack ends above 160 px)', rLMin && rLMin.bottom <= 160 && rLMin.bottom < rL.bottom, JSON.stringify({ min: rLMin, full: rL.bottom }));
+  await page.screenshot({ path: 'screenshots/mobile-guide-min.png' });
+
+  // Settings has the same option; switching to Full restores everything, back to Minimized is remembered
+  await tapSel(page, '#potato-chip');
+  await page.waitForTimeout(250);
+  const setG = await G(() => {
+    const sheet = document.querySelector('#screen-settings .sheet'), r = document.querySelector('.guide-row');
+    const b = [...document.querySelectorAll('#set-guide button')].map((x) => x.getBoundingClientRect());
+    return { overlay: window.__game.ui.overlay, active: [...document.querySelectorAll('#set-guide button.active')].map((x) => x.dataset.g).join(), out: document.getElementById('out-guide').textContent,
+      vis: getComputedStyle(r).display, overflow: r.scrollWidth - r.clientWidth, h: Math.min(...b.map((x) => Math.round(x.height))), right: +Math.max(...b.map((x) => x.right)).toFixed(0), sheetRight: +sheet.getBoundingClientRect().right.toFixed(0),
+      sheetOverflow: sheet.scrollWidth - sheet.clientWidth };
+  });
+  check('Settings > Guide Boxes shows Minimized and the row fits the phone sheet (touch-size buttons)', setG.overlay === 'settings' && setG.active === 'min' && setG.out === 'Minimized' && setG.vis !== 'none' && setG.overflow <= 1 && setG.sheetOverflow <= 1 && setG.h >= 40 && setG.right <= setG.sheetRight, JSON.stringify(setG));
+  await page.screenshot({ path: 'screenshots/mobile-settings-guide.png' });
+  await tapSel(page, '#set-guide button[data-g="full"]');
+  await page.waitForTimeout(150);
+  const gBack = await G(() => ({ guide: window.__game.settings.guide, cls: document.getElementById('hud').classList.contains('guide-min'), expanded: document.getElementById('guide-toggle').getAttribute('aria-expanded'),
+    items: [...document.querySelectorAll('#obj-list li')].filter((li) => getComputedStyle(li).display !== 'none').length, out: document.getElementById('out-guide').textContent }));
+  check('Settings > Guide Boxes > Full restores the full objectives panel immediately', gBack.guide === 'full' && !gBack.cls && gBack.expanded === 'true' && gBack.items >= 5 && gBack.out === 'Full', JSON.stringify(gBack));
+  await tapSel(page, '#set-guide button[data-g="min"]');
+  await page.waitForTimeout(120);
+  await tapSel(page, '#btn-settings-close');
+  await page.waitForTimeout(200);
+  const afterSetClose = await G(() => ({ overlay: window.__game.ui.overlay, state: window.__game.state }));
+  await tapSel(page, '#btn-resume');
+  await page.waitForTimeout(200);
+  const gResumed = await G(() => ({ state: window.__game.state, guide: window.__game.settings.guide, cls: document.getElementById('hud').classList.contains('guide-min'),
+    touchVis: !document.getElementById('touch-ui').classList.contains('hidden'), toggleVis: !document.getElementById('guide-toggle').classList.contains('hidden') }));
+  check('closing Settings returns to pause; Resume keeps the minimized guide and touch controls', afterSetClose.overlay === 'pause' && gResumed.state === 'playing' && gResumed.guide === 'min' && gResumed.cls && gResumed.touchVis && gResumed.toggleVis, JSON.stringify({ afterSetClose, gResumed }));
+
   // ---- touch look drag
   const yaw0 = await G(() => window.__game.player.yaw);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 200, y: 300, id: 11 }] });
@@ -332,6 +391,15 @@ const deskLogs = [];
   check('4 GB desktop still auto-selects High (original default)', d0.info.quality === 'high' && d0.info.device.recommendedQuality === 'high' && d0.info.device.lowMem === true, JSON.stringify({ q: d0.info.quality, rec: d0.info.device.recommendedQuality, device: d0.info.device }));
   check('desktop High render path untouched: MSAA, shadows, ACES, enemy pass, full DPR', d0.antialias === true && d0.shadows === true && d0.tm === 4 && d0.info.passOn === true && d0.enemyParent === 'pass' && d0.pr === 1, JSON.stringify({ aa: d0.antialias, shadows: d0.shadows, tm: d0.tm, pass: d0.info.passOn, pr: d0.pr }));
   check('desktop has no touch UI at all', d0.touchUI === null && d0.touchEl === false && !/\bis-touch\b/.test(d0.body) && !/\btouch-on\b/.test(d0.body), JSON.stringify({ ui: d0.touchUI, el: d0.touchEl, body: d0.body }));
+  const dGuide = await G(() => {
+    const g = window.__game; const hud = document.getElementById('hud');
+    hud.classList.remove('hidden'); g.ui.setGuideMinimized(true);
+    const out = { guide: g.settings.guide, gtDisplay: getComputedStyle(document.getElementById('guide-toggle')).display, rowDisplay: getComputedStyle(document.querySelector('.guide-row')).display,
+      titleDisplay: getComputedStyle(document.querySelector('#hud-objectives .panel-title')).display };
+    hud.classList.add('hidden'); g.ui.setGuideMinimized(false);
+    return out;
+  });
+  check('desktop: Guide toggle + Guide Boxes setting are touch-only and even a forced minimize leaves desktop panels untouched', dGuide.guide === 'full' && dGuide.gtDisplay === 'none' && dGuide.rowDisplay === 'none' && dGuide.titleDisplay !== 'none', JSON.stringify(dGuide));
   check('desktop Settings offers Potato / Low / High', d0.qualityButtons.join(',') === 'potato,low,high', d0.qualityButtons.join(','));
 
   // choose Potato by hand on desktop
