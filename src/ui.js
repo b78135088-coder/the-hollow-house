@@ -15,6 +15,8 @@ export class UI {
     this.modal = null;        // 'keypad' | 'note' | 'notebook' | null
     this.overlay = null;      // 'howto' | 'settings' | 'pause' | null
     this.settingsFrom = 'menu';
+    this.touchMode = false;
+    this._hintTimer = 0;
     this.kpValue = '';
     this.kpBusy = false;
     this.lastPrompt = null;
@@ -59,12 +61,30 @@ export class UI {
     document.querySelectorAll('#set-quality button').forEach((b) => b.addEventListener('click', () => {
       this._emit('uiSound'); this._emit('setting', 'quality', b.dataset.q);
       document.querySelectorAll('#set-quality button').forEach((x) => x.classList.toggle('active', x === b));
+      this._refreshSettingOutputs();
     }));
     // keypad buttons
     document.querySelectorAll('#kp-grid button').forEach((b) => b.addEventListener('click', () => { this._emit('uiSound'); this.keypadPress(b.dataset.k); }));
     $('kp-close').addEventListener('click', () => { this._emit('uiSound'); this._emit('closeModal'); });
     $('note-close').addEventListener('click', () => { this._emit('uiSound'); this._emit('closeModal'); });
     $('nb-close').addEventListener('click', () => { this._emit('uiSound'); this._emit('closeModal'); });
+    const drop = $('nb-drop');
+    if (drop) drop.addEventListener('click', () => { this._emit('uiSound'); this._emit('dropFromBag'); });
+    const chip = $('potato-chip');
+    if (chip) chip.addEventListener('click', (e) => { e.preventDefault(); this._emit('uiSound'); this._emit('chipSettings'); });
+  }
+
+  // Touch-device layout flags + copy. `device` comes from detectDevice() in quality.js.
+  setTouch(device) {
+    const touch = !!(device && device.touch);
+    this.touchMode = touch;
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.toggle('is-touch', touch);
+      document.body.classList.toggle('is-mobile', !!(device && (device.mobileUA || device.touchPrimary)));
+    }
+  }
+  setPotatoChip(on) {
+    const el = $('potato-chip'); if (el) el.classList.toggle('hidden', !on);
   }
 
   // ------------------------------------------------------------- screens
@@ -80,7 +100,16 @@ export class UI {
     if (t && text) t.textContent = text;
   }
   showHUD(on) { $('hud').classList.toggle('hidden', !on); }
-  setHint(text) { const el = $('hud-hint'); if (!el) return; if (text) { el.textContent = text; el.classList.remove('hidden'); } else el.classList.add('hidden'); }
+  setHint(text) {
+    const el = $('hud-hint'); if (!el) return;
+    clearTimeout(this._hintTimer); this._hintTimer = 0;
+    if (!text) { el.classList.add('hidden'); return; }
+    let msg = text;
+    if (this.touchMode && /Click the house/i.test(text)) msg = 'Left thumb: move · Drag the view: look around';
+    el.textContent = msg; el.classList.remove('hidden');
+    // On touch screens there is no pointer-lock event to dismiss the hint, so fade it out.
+    if (this.touchMode) this._hintTimer = setTimeout(() => { el.classList.add('hidden'); }, 9000);
+  }
   showFatal(msg) { const el = $('fatal'); if (!el) return; el.textContent = 'THE HOLLOW HOUSE failed to start.\n\n' + msg + '\n\nTry reloading. If you opened this file directly, run "npm run dev" and open the local address instead.'; el.classList.remove('hidden'); }
 
   setBadge(text) { const el = $('hud-mode'); if (el) el.textContent = text; }
@@ -199,7 +228,8 @@ export class UI {
     fmt('out-sens', v('set-sens'), (x) => (x * 1000).toFixed(1));
     fmt('out-bright', v('set-bright'), (x) => Math.round(x * 100) + '%');
     const q = document.querySelector('#set-quality button.active');
-    const oq = $('out-quality'); if (oq && q) oq.textContent = q.dataset.q === 'high' ? 'High' : 'Low';
+    const oq = $('out-quality');
+    if (oq && q) oq.textContent = q.dataset.q === 'high' ? 'High' : q.dataset.q === 'potato' ? 'Potato' : 'Low';
   }
   applySettingsToControls(s) {
     $('set-master').value = s.master; $('set-sfx').value = s.sfx; $('set-music').value = s.music;
@@ -240,8 +270,13 @@ export class UI {
     $('note-body').textContent = note.body || '';
     $('modal-note').classList.remove('hidden');
   }
-  openNotebook(clues, notes) {
+  openNotebook(clues, notes, handDef = null) {
     this.modal = 'notebook';
+    const drop = $('nb-drop');
+    if (drop) {
+      drop.classList.toggle('hidden', !handDef);
+      if (handDef) drop.textContent = `Drop ${handDef.name} (makes noise)`;
+    }
     const cbox = $('nb-clues'), nbox = $('nb-notes');
     cbox.innerHTML = clues.length ? '' : '<p class="nb-empty">No code fragments yet. Search drawers, crates and cupboards.</p>';
     for (const c of clues) { const d = document.createElement('div'); d.className = 'nb-entry clue'; d.innerHTML = `<b>${c.title}</b><span>${c.text}</span>`; cbox.appendChild(d); }

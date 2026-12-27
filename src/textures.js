@@ -4,17 +4,32 @@ import { mulberry32 } from './layout.js';
 
 const TEX = new Map();
 
+// Potato mode paints every procedural texture at half resolution (set once before the house is
+// built). Desktop presets keep the original 1:1 canvases.
+let TEX_SCALE = 1;
+export function setTextureScale(s) { TEX_SCALE = Math.max(0.25, Math.min(1, Number(s) || 1)); }
+
 function canvas(w = 512, h = 512) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   return c;
 }
 
+function downscale(c) {
+  const w = Math.max(32, Math.round(c.width * TEX_SCALE)), h = Math.max(32, Math.round(c.height * TEX_SCALE));
+  const d = document.createElement('canvas'); d.width = w; d.height = h;
+  const ctx = d.getContext('2d'); ctx.imageSmoothingEnabled = true;
+  try { ctx.imageSmoothingQuality = 'medium'; } catch (e) { /* ignore */ }
+  ctx.drawImage(c, 0, 0, w, h);
+  return d;
+}
+
 function finish(c, { repeat = true, srgb = true } = {}) {
-  const t = new THREE.CanvasTexture(c);
+  const src = TEX_SCALE < 1 ? downscale(c) : c;
+  const t = new THREE.CanvasTexture(src);
   if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; }
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
+  t.anisotropy = TEX_SCALE < 1 ? 1 : 4;
   t.needsUpdate = true;
   return t;
 }

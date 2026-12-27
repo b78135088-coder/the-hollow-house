@@ -47,14 +47,15 @@ export class Player {
   get height() { return this.crouched ? 1.25 : 1.72; }
   get radius() { return PLAYER.radius; }
 
-  look(dx, dy) {
+  look(dx, dy, gain = 1) {
+    const s = this.sensitivity * gain;
     if (this.hiding) {
-      this.hideYawOff = Math.max(-0.75, Math.min(0.75, this.hideYawOff - dx * this.sensitivity));
-      this.hidePitch = Math.max(-0.4, Math.min(0.35, this.hidePitch - dy * this.sensitivity));
+      this.hideYawOff = Math.max(-0.75, Math.min(0.75, this.hideYawOff - dx * s));
+      this.hidePitch = Math.max(-0.4, Math.min(0.35, this.hidePitch - dy * s));
       return;
     }
-    this.yaw -= dx * this.sensitivity;
-    this.pitch = Math.max(-1.35, Math.min(1.35, this.pitch - dy * this.sensitivity));
+    this.yaw -= dx * s;
+    this.pitch = Math.max(-1.35, Math.min(1.35, this.pitch - dy * s));
   }
 
   forwardVector(out = new THREE.Vector3()) {
@@ -63,7 +64,8 @@ export class Player {
   }
 
   // Move with input state. Returns { stepped, creak } info via callbacks.
-  update(dt, keys, colliders) {
+  // `analog` (optional) is the touch joystick: { x: right(+), y: forward(+), run: bool }, |v| <= 1.
+  update(dt, keys, colliders, analog = null) {
     const cam = this.camera;
     if (this.hiding) {
       const h = this.hideSpot;
@@ -77,21 +79,33 @@ export class Player {
       this._updateFov(dt, 0);
       return;
     }
-    let ix = 0, iz = 0;
+    let ix = 0, iz = 0, analogMag = 0;
     if (!this.frozen) {
       if (keys.has('KeyW') || keys.has('ArrowUp')) iz += 1;
       if (keys.has('KeyS') || keys.has('ArrowDown')) iz -= 1;
       if (keys.has('KeyA') || keys.has('ArrowLeft')) ix -= 1;
       if (keys.has('KeyD') || keys.has('ArrowRight')) ix += 1;
+      if (analog && (analog.x || analog.y)) {
+        const am = Math.hypot(analog.x, analog.y);
+        analogMag = Math.min(1, am);
+        // digital equivalents keep strafe-tilt / forward checks working
+        ix += analog.x / (am || 1) * analogMag; iz += analog.y / (am || 1) * analogMag;
+      }
     }
     const moving = ix !== 0 || iz !== 0;
-    const wantRun = (keys.has('ShiftLeft') || keys.has('ShiftRight')) && !this.crouched && iz > 0;
+    const runInput = keys.has('ShiftLeft') || keys.has('ShiftRight') || !!(analog && analog.run);
+    const wantRun = runInput && !this.crouched && iz > 0;
     let speed = this.crouched ? PLAYER.crouch : wantRun ? PLAYER.run : PLAYER.walk;
-    if (moving && ix !== 0 && iz !== 0) speed *= 0.7071;
+    // analog stick carries its own magnitude in the direction vector below
+    if (analogMag === 0 && moving && ix !== 0 && iz !== 0) speed *= 0.7071;
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     // forward = (-sy, -cy), right = (cy, -sy)
     let wx = (-sy * iz + cy * ix), wz = (-cy * iz - sy * ix);
-    const wl = Math.hypot(wx, wz); if (wl > 0) { wx /= wl; wz /= wl; }
+    const wl = Math.hypot(wx, wz);
+    if (wl > 0) {
+      const mag = analogMag > 0 ? analogMag : 1;
+      wx = wx / wl * mag; wz = wz / wl * mag;
+    }
     const accel = moving ? 14 : 16;
     this.vel.x += (wx * speed - this.vel.x) * Math.min(1, accel * dt);
     this.vel.y += (wz * speed - this.vel.y) * Math.min(1, accel * dt);

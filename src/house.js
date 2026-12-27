@@ -47,6 +47,13 @@ export class House {
     this.staticColliders = [];
     this.activeColliders = [];
     this.lightScale = 1; // bulbs are dimmed to glowing embers in Daylight mode
+    // Potato mode: 'focus' keeps only the few fixtures nearest the player alive (giving every
+    // other room a single cheap point light) so fragment shaders loop over 3 lights instead of 21.
+    this.fixtureGroups = [];
+    this.lightMode = 'full';
+    this.focusLights = 3;
+    this.focusBoost = 1;
+    this._focusPos = null;
     this._mats = {};
   }
 
@@ -225,11 +232,35 @@ export class House {
         }
       }
     }
-    // Ground under yard and outside
+    // Ground under yard and outside.
+    // The terrain plane sits at y = -0.03, inside the ground-floor slab, so where the slab is cut for
+    // the cellar stairs it used to close the stairwell back up: walking down the basement stairs you
+    // sank through that dirt sheet. Cut every ground-floor stair opening out of the terrain (slightly
+    // wider than the slab hole so no lip of dirt pokes into the stairwell; the extra margin hides
+    // under the slab). The plane keeps its old 96 x 96 extent and UVs.
     const dirt = cloneTiled(floorTexFor('dirt'), 10, 10);
     const groundMat = new THREE.MeshStandardMaterial({ map: dirt, roughness: 1, color: 0x8f9384 });
-    const outer = new THREE.Mesh(new THREE.PlaneGeometry(96, 96), groundMat);
-    outer.rotation.x = -Math.PI / 2; outer.position.set(0, -0.03, -5); outer.receiveShadow = true; this.root.add(outer);
+    const outerW = 96, outerD = 96, outerZ = -5, seam = 0.06;
+    const shape = new THREE.Shape();
+    shape.moveTo(-outerW / 2, -outerD / 2); shape.lineTo(outerW / 2, -outerD / 2);
+    shape.lineTo(outerW / 2, outerD / 2); shape.lineTo(-outerW / 2, outerD / 2); shape.closePath();
+    for (const h of holesByLevel.ground) {
+      // Shape space is the plane's local XY before the -90 deg X rotation: world x = shape x,
+      // world z = outerZ - shape y.
+      const hole = new THREE.Path();
+      hole.moveTo(h.x1 - seam, outerZ - (h.z1 - seam));
+      hole.lineTo(h.x1 - seam, outerZ - (h.z2 + seam));
+      hole.lineTo(h.x2 + seam, outerZ - (h.z2 + seam));
+      hole.lineTo(h.x2 + seam, outerZ - (h.z1 - seam));
+      hole.closePath();
+      shape.holes.push(hole);
+    }
+    const outerGeo = new THREE.ShapeGeometry(shape);
+    const opos = outerGeo.attributes.position, ouv = outerGeo.attributes.uv;
+    for (let i = 0; i < opos.count; i++) ouv.setXY(i, opos.getX(i) / outerW + 0.5, opos.getY(i) / outerD + 0.5);
+    ouv.needsUpdate = true;
+    const outer = new THREE.Mesh(outerGeo, groundMat);
+    outer.rotation.x = -Math.PI / 2; outer.position.set(0, -0.03, outerZ); outer.receiveShadow = true; this.root.add(outer);
     // Yard surface (slightly raised)
     const yw = YARD.x2 - YARD.x1, yd = YARD.z2 - YARD.z1;
     const ytex = cloneTiled(floorTexFor('dirt'), yw / 2.4, yd / 2.4);
@@ -802,6 +833,7 @@ export class House {
     const fixtureMat = this.darkMetal();
     for (const b of BULBS) {
       const g = new THREE.Group(); g.position.set(b.x, b.y, b.z); this.root.add(g);
+      this.fixtureGroups.push({ group: g, def: b });
       const ceilY = b.y + 0.42;
       this.box(0.025, 0.5, 0.025, new THREE.MeshStandardMaterial({ color: 0x15120e, roughness: 0.9 }), 0, 0.25, 0, g, false, false);
       const shade = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.16, 12, 1, true), new THREE.MeshStandardMaterial({ color: 0x2b251d, roughness: 0.7, metalness: 0.4, side: THREE.DoubleSide })); shade.position.y = 0.06; g.add(shade);
@@ -882,8 +914,51 @@ export class House {
     }
   }
 
+  // ------------------------------------------------------------------ light budget (potato mode)
+  setLightMode(mode, opts = {}) {
+    this.lightMode = mode === 'focus' ? 'focus' : 'full';
+    if (opts.maxLights !== undefined) this.focusLights = Math.max(1, opts.maxLights | 0);
+    if (opts.boost !== undefined) this.focusBoost = opts.boost;
+    if (this.lightMode === 'full') {
+      for (const f of this.fixtureGroups) f.group.visible = true;
+      for (const b of this.bulbs) if (b.light) b.light.visible = true;
+      if (this.furnaceLight) this.furnaceLight.visible = true;
+      this._focusPos = null;
+    } else {
+      this._updateFocusLights(this._focusPos || { x: 0.75, y: 0, z: 7.3 });
+    }
+  }
+
+  _updateFocusLights(focusPos) {
+    if (focusPos) this._focusPos = focusPos; else focusPos = this._focusPos;
+    if (!focusPos || !this.fixtureGroups.length) return;
+    const max = Math.max(1, this.focusLights | 0);
+    const fx = focusPos.x, fy = (focusPos.y || 0) + 1.5, fz = focusPos.z;
+    const ranked = this._ranked || (this._ranked = []);
+    ranked.length = 0;
+    for (const f of this.fixtureGroups) {
+      const d = f.def, dx = d.x - fx, dz = d.z - fz, dy = (d.y - fy) * 2.2;
+      f._d2 = dx * dx + dz * dz + dy * dy;
+      f._on = false; ranked.push(f);
+    }
+    ranked.sort((a, b) => a._d2 - b._d2);
+    const mult = this.lightScale * this.focusBoost;
+    const bulbByDef = this._bulbByDef || (this._bulbByDef = new Map(this.bulbs.map((b) => [b.def, b])));
+    for (let i = 0; i < ranked.length; i++) {
+      const f = ranked[i];
+      const on = i < max && f._d2 <= 17 * 17;
+      if (f.group.visible !== on) f.group.visible = on;
+      if (on) { const b = bulbByDef.get(f.def); if (b && b.light) b.light.intensity = b.base * (b.k === undefined ? 1 : b.k) * mult; }
+    }
+    // The boiler furnace glow is only kept while the player is down near it.
+    if (this.furnaceLight) {
+      const fx0 = -9.6 - fx, fy0 = -1.7 - fy, fz0 = -6.4 - fz;
+      this.furnaceLight.visible = (fx0 * fx0 + fz0 * fz0 + fy0 * fy0) < 12 * 12;
+    }
+  }
+
   // ------------------------------------------------------------------ update
-  update(dt, elapsed) {
+  update(dt, elapsed, focusPos = null) {
     this.time = elapsed;
     for (const d of Object.values(this.doors)) {
       if (!d.hinge) continue;
@@ -916,11 +991,13 @@ export class House {
         const n = Math.sin(t) * 0.5 + Math.sin(t * 2.7 + 1.3) * 0.3 + Math.sin(t * 0.37) * 0.2;
         k = 1 - f * 0.45 * Math.max(0, n) - (Math.sin(elapsed * 0.7 + b.phase) > 0.985 ? 0.5 : 0);
       }
-      if (b.light) b.light.intensity = b.base * k * this.lightScale;
+      b.k = k;
+      if (b.light && this.lightMode === 'full') b.light.intensity = b.base * k * this.lightScale;
       b.bulbMat.emissiveIntensity = b.baseEmissive * (0.75 + 0.25 * k) * (0.3 + 0.7 * this.lightScale);
     }
-    if (this.furnaceLight) this.furnaceLight.intensity = (3.8 + Math.sin(elapsed * 3.1) * 0.7 + Math.sin(elapsed * 7.7) * 0.35) * this.lightScale;
+    if (this.furnaceLight) this.furnaceLight.intensity = (3.8 + Math.sin(elapsed * 3.1) * 0.7 + Math.sin(elapsed * 7.7) * 0.35) * this.lightScale * (this.lightMode === 'focus' ? this.focusBoost : 1);
     if (this.alarmLight) this.alarmLight.material.color.setHex(Math.sin(elapsed * 4) > 0 ? 0xff2a1a : 0x5a0c08);
     if (this.keypadLed) this.keypadLed.material.color.setHex(Math.sin(elapsed * 2) > 0 ? 0xff3b2f : 0x50100c);
+    if (this.lightMode === 'focus') this._updateFocusLights(focusPos);
   }
 }

@@ -10,6 +10,9 @@ import { Enemy } from './enemy.js';
 import { AudioEngine } from './audio.js';
 import { UI } from './ui.js';
 import { loadEnemyAssets, CHARACTERS, DEFAULT_CHARACTER, characterDef } from './assets.js';
+import { QUALITY, detectDevice, qualityDef, pixelRatioFor, tuneForDevice } from './quality.js';
+import { TouchControls } from './touch.js';
+import { setTextureScale } from './textures.js';
 
 const DEFAULT_SETTINGS = { master: 0.85, sfx: 0.9, music: 0.75, sens: 2.2, bright: 1.0, quality: 'high' };
 // Character 2 catch (the kick): the man steps in from a short run-up, kicks the camera at K.impact,
@@ -46,6 +49,14 @@ export class Game {
     this.enemyReady = false; this.ready = false;
     // Chosen enemy character (main menu). Assets for the alternate character load lazily.
     this.selectedChar = DEFAULT_CHARACTER; this.charAssets = {}; this.charLoads = {}; this._enemyAssets = null;
+    // Mobile / low-RAM detection runs before settings load so a phone's first visit starts in Potato.
+    this.device = detectDevice();
+    this.touchUI = this.device.touch ? new TouchControls(this) : null;   // built on first use
+    this.potatoAuto = false;        // true when Potato was chosen automatically (first visit on phone)
+    this._q = null;                 // active quality preset (set by _applySettings)
+    this._passOn = false;           // true when the desktop enemy true-tone pass is active (high/low)
+    this.viewScale = 1;             // potato dynamic-resolution multiplier (minPixelRatio…1)
+    this._resCooldown = 0; this._resFrames = 0; this._resTime = 0;
     this.rng = Math.random;
     this.debug = { godMode: false, aiPaused: false };
     this.catchInfo = null; this.interact = null; this.playerStun = 0; this.hurtFlash = 0;
@@ -59,7 +70,7 @@ export class Game {
       const mark = (k) => { const n = performance.now(); this.timings[k] = Math.round(n - _tm); _tm = n; };
       this.ui.setLoading(0.05, 'Waking the house…'); await nextFrame();
       const stage = document.getElementById('stage');
-      const renderer = new THREE.WebGLRenderer({ antialias: this.settings.quality === 'high', powerPreference: 'high-performance' });
+      const renderer = new THREE.WebGLRenderer({ antialias: qualityDef(this.settings.quality).antialias, powerPreference: 'high-performance' });
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 0.95;
@@ -75,7 +86,13 @@ export class Game {
       this.camera.rotation.order = 'YXZ';
       this.scene.add(this.camera);
       this._onResize(); window.addEventListener('resize', () => this._onResize());
+    window.addEventListener('orientationchange', () => this._onResize());
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', () => this._onResize());
       this.ui.setLoading(0.18, 'Raising walls and hanging wallpaper…'); await nextFrame();
+      // Phones/low-RAM devices paint the procedural textures at half resolution (cheaper upload
+      // and far less texture memory). Desktop presets keep the original full-size canvases.
+      tuneForDevice(this.settings.quality, this.device);
+      setTextureScale(qualityDef(this.settings.quality).texScale);
       this.house = new House(this.scene, 'high');
       this.house.build();
       mark('house');
@@ -97,6 +114,7 @@ export class Game {
       this.nav = new NavGraph(this.house.staticColliders, 1.72);
       mark('nav');
       this.ui.setLoading(0.94, 'Dimming the lights…'); await nextFrame();
+      this._setupTouch();     // layout flags + touch UI must exist before settings pick a preset
       this._applySettings(true);
       mark('settings');
       this.ready = true;
@@ -115,9 +133,12 @@ export class Game {
 
   _onResize() {
     const w = window.innerWidth, h = window.innerHeight;
+    if (this._q && this._q.id === 'potato') this.renderer.setPixelRatio(pixelRatioFor('potato', window.devicePixelRatio || 1, this.viewScale));
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / Math.max(1, h); this.camera.updateProjectionMatrix();
-    if (this.passRT) { const pr = this.renderer.getPixelRatio(); this.passRT.setSize(Math.max(2, Math.round(w * pr)), Math.max(2, Math.round(h * pr))); }
+    // Desktop presets keep the full-resolution MSAA target for the enemy pass; in Potato the
+    // pass is off, so its target stays a 4x4 stub and never allocates a screen-sized buffer.
+    if (this.passRT && this._passOn) { const pr = this.renderer.getPixelRatio(); this.passRT.setSize(Math.max(2, Math.round(w * pr)), Math.max(2, Math.round(h * pr))); }
   }
 
   // ====================================================================== enemy character choice
@@ -177,37 +198,151 @@ export class Game {
 
   // ====================================================================== settings
   _loadSettings() {
+    let savedQuality = null, raw = null;
     try {
-      const raw = localStorage.getItem(SAVE_KEY);
-      if (raw) { const s = JSON.parse(raw); for (const k of Object.keys(DEFAULT_SETTINGS)) if (s[k] !== undefined) this.settings[k] = s[k]; }
+      raw = localStorage.getItem(SAVE_KEY);
+      if (raw) {
+        const s = JSON.parse(raw);
+        if (s && s.quality !== undefined) savedQuality = s.quality;
+        for (const k of Object.keys(DEFAULT_SETTINGS)) if (s[k] !== undefined) this.settings[k] = s[k];
+      }
     } catch (e) { /* ignore */ }
-    if (!['low', 'high'].includes(this.settings.quality)) this.settings.quality = 'high';
+    const rec = this.device.recommendedQuality;
+    if (Object.prototype.hasOwnProperty.call(QUALITY, savedQuality)) {
+      // An explicit choice made in this browser is always respected (desktop and mobile).
+      this.settings.quality = savedQuality;
+    } else if (rec === 'potato') {
+      // First visit on a phone / low-RAM device: start in Potato.
+      this.settings.quality = 'potato'; this.potatoAuto = true;
+    } else {
+      // Desktop keeps the original default (High). A corrupt value falls back to High.
+      this.settings.quality = 'high';
+    }
+    if (raw) { try { const s = JSON.parse(raw); if (Object.prototype.hasOwnProperty.call(QUALITY, s.quality)) this.potatoAuto = false; } catch (e) { /* ignore */ } }
     this.settings.sens = clamp(+this.settings.sens || 2.2, 0.8, 5);
     this.ui.applySettingsToControls(this.settings);
   }
   _saveSettings() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.settings)); } catch (e) { /* ignore */ } }
 
+  // Apply the active graphics preset. high/low are the original desktop render paths; potato is
+  // the mobile preset (tiny buffer, no shadows/MSAA/depth pass, nearest 3 lights, cheap tone map).
   _applySettings(recompile = false) {
     const s = this.settings;
+    const prev = this._q;
+    const q = qualityDef(s.quality);
+    this._q = q;
+    const potato = q.id === 'potato';
     this.audio.setVolumes({ master: s.master, sfx: s.sfx, music: s.music });
     if (this.player) this.player.sensitivity = s.sens / 1000;
-    this.renderer.toneMappingExposure = 0.95 * s.bright * (this.daylight ? 1.16 : 1);
-    const high = s.quality === 'high';
-    const dpr = window.devicePixelRatio || 1;
-    this.renderer.setPixelRatio(high ? Math.min(dpr, 1.5) : Math.min(dpr, 0.75));
+    // Resolution: high min(dpr,1.5) · low min(dpr,0.75) · potato dynamic (viewScale 0.34…1 × dprMax)
+    if (potato) {
+      if (!prev || prev.id !== 'potato') this.viewScale = q.startScale;
+      this.renderer.setPixelRatio(pixelRatioFor('potato', window.devicePixelRatio || 1, this.viewScale));
+    } else {
+      this.viewScale = 1;
+      const dpr = window.devicePixelRatio || 1;
+      this.renderer.setPixelRatio(pixelRatioFor(q.id, dpr));
+    }
     this._onResize();
+    // Tone mapping: ACES for desktop presets, cheap linear mapping for potato (no post pass).
+    const wantTM = potato ? THREE.LinearToneMapping : THREE.ACESFilmicToneMapping;
+    if (this.renderer.toneMapping !== wantTM) this.renderer.toneMapping = wantTM;
+    this.renderer.toneMappingExposure = this._exposureFor(!!this.daylight);
+    // Shadows: only High (foyer + landing bulbs). Low/Potato disable the shadow map entirely.
+    const high = q.id === 'high';
     const wasShadows = this.renderer.shadowMap.enabled;
-    this.renderer.shadowMap.enabled = high;
+    this.renderer.shadowMap.enabled = high && q.shadows;
     if (this.house) {
       for (const b of this.house.bulbs) {
         if (!b.light) continue;
         const want = high && (b.def.room === 'foyer' || b.def.room === 'landing');
         if (b.light.castShadow !== want) { b.light.castShadow = want; if (want && !b.light.shadow.mapSize.x) b.light.shadow.mapSize.set(512, 512); }
       }
+      // Potato: only the closest few fixtures carry a real light; every other bulb is emissive only.
+      this.house.setLightMode(q.lightMode, { maxLights: q.maxPointLights, boost: q.lightBoost });
     }
-    if (recompile && wasShadows !== high) {
+    // Enemy true-tone pass (depth mask + neutral rig) is a desktop feature. Potato draws him
+    // directly in the main scene with the torch / room lights (no render targets at all).
+    this._passOn = !potato && q.depthPass;
+    if (this.passScene && this.enemyBlob) {
+      const host = this._passOn ? this.passScene : this.scene;
+      if (this.enemyBlob.parent !== host) host.add(this.enemyBlob);
+      if (this.jsLight && this.jsLight.parent !== host) host.add(this.jsLight);
+    }
+    this.ui.setPotatoChip(potato && this.state === 'playing');
+    if (typeof document !== 'undefined') {
+      document.body.classList.toggle('potato', potato);
+      document.body.classList.toggle('q-low', q.id === 'low');
+    }
+    this._refreshTouch();
+    // Toggling shadows or the enemy pass changes shader defines: recompile materials once.
+    const passChanged = (prev ? prev.depthPass : undefined) !== q.depthPass && !!prev;
+    if (recompile && (wasShadows !== this.renderer.shadowMap.enabled || passChanged)) {
       this.scene.traverse((o) => { if (o.material) { const mats = Array.isArray(o.material) ? o.material : [o.material]; for (const m of mats) m.needsUpdate = true; } });
+      if (this.passScene) this.passScene.traverse((o) => { if (o.material) { const mats = Array.isArray(o.material) ? o.material : [o.material]; for (const m of mats) m.needsUpdate = true; } });
     }
+  }
+
+  // Potato dynamic resolution: nudge viewScale toward a steady ~30 fps on real phones. Skips
+  // itself when frames are driven manually (headless tests) or on desktop-class machines.
+  _stepDynamicResolution(rawDt) {
+    const q = this._q; if (!q || !q.dynamicRes || !this.ready) return;
+    if (rawDt <= 0 || rawDt > 4) return;           // tab was hidden or a debug jump
+    this._resCooldown -= rawDt;
+    this._resFrames++; this._resTime += rawDt;
+    if (this._resFrames < 22 || this._resCooldown > 0) return;
+    const fps = this._resFrames / this._resTime;
+    this._resFrames = 0; this._resTime = 0;
+    let next = this.viewScale;
+    if (fps < q.minFps) next = Math.max(q.minPixelRatio / q.dprMax, this.viewScale - 0.1);
+    else if (fps < q.targetFps - 2) next = Math.max(q.minPixelRatio / q.dprMax, this.viewScale - 0.04);
+    else if (fps > q.maxFps) next = Math.min(1, this.viewScale + 0.05);
+    next = clamp(Math.round(next * 100) / 100, q.minPixelRatio / q.dprMax, 1);
+    this._resCooldown = 1.6;
+    if (Math.abs(next - this.viewScale) > 0.001) { this.viewScale = next; this._onResize(); }
+  }
+
+  // ====================================================================== touch controls glue
+  _setupTouch() {
+    this.ui.setTouch(this.device);
+    if (!this.touchUI && this.device.touch) this.touchUI = new TouchControls(this);
+    if (this.touchUI && !this.touchUI.el) this.touchUI.build();
+    this._refreshTouch();
+  }
+  _isTouchActive() {
+    // Touch controls exist only on touch-first devices (phone/tablet). A desktop — even one
+    // running the Potato preset — keeps mouse + keyboard + pointer lock.
+    return !!this.touchUI;
+  }
+  _refreshTouch() {
+    const show = this._isTouchActive();
+    if (show && !this.touchUI.el) this.touchUI.build();
+    if (typeof document !== 'undefined') document.body.classList.toggle('touch-on', show);
+    this._syncTouchHud();
+  }
+  _syncTouchHud() {
+    this.ui.setPotatoChip(!!(this._q && this._q.id === 'potato') && this.state === 'playing');
+    if (!this.touchUI) return;
+    const on = this._isTouchActive() && this.state === 'playing' && !this.ui.modal && !this.ui.overlay && !this.finalDance;
+    this.touchUI.setVisible(on);
+    if (!on) return;
+    const p = this.player, e = this.enemy;
+    const uses = this.deviceUsesLeft;
+    this.touchUI.setToggles({ crouch: p.crouched, torch: p.torchOn, boxEmpty: uses !== Infinity && uses <= 0, boxActive: e.state === 'DANCE' });
+  }
+  onTouchAction(act) {
+    if (this.state !== 'playing' || this.ui.modal || this.ui.overlay) return;
+    if (act === 'pause') { this.pause(); return; }
+    this.audio.init();
+    switch (act) {
+      case 'use': this._interact(); break;
+      case 'crouch': this.toggleCrouch(); break;
+      case 'torch': this.toggleTorch(); break;
+      case 'box': this.useDevice(); break;
+      case 'bag': this.openNotebook(); break;
+      default: break;
+    }
+    this._syncTouchHud();
   }
 
   // ====================================================================== input
@@ -242,14 +377,16 @@ export class Game {
     document.addEventListener('pointerlockchange', () => {
       this.pointerLocked = document.pointerLockElement === this.canvas;
       if (this.pointerLocked) { this.ui.setHint(null); this.ignoreUnlock = false; }
-      else if (this.state === 'playing' && !this.ui.modal && !this.ignoreUnlock) this.pause();
+      else if (this.state === 'playing' && !this.ui.modal && !this.ignoreUnlock && !this._isTouchActive()) this.pause();
     });
     document.addEventListener('pointerlockerror', () => { this.ui.setHint('Click the house to look around with your mouse'); });
   }
 
   _bindCanvas() {
     this.canvas.addEventListener('click', () => {
-      if (this.state === 'playing' && !this.pointerLocked && !this.ui.modal && this.ui.overlay !== 'settings') this._lockPointer();
+      if (this.state !== 'playing' || this.ui.modal || this.ui.overlay === 'settings') return;
+      if (this._isTouchActive()) return;   // the on-screen controls handle input on touch devices
+      if (!this.pointerLocked) this._lockPointer();
     });
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   }
@@ -257,6 +394,7 @@ export class Game {
   _lockPointer() {
     if (!this.canvas || this.state !== 'playing') return;
     if (this.ui.modal || this.ui.overlay) return;
+    if (this._isTouchActive()) return;   // touch-first device: there is no mouse pointer to lock
     // Automated / headless test browsers (navigator.webdriver === true) never grab the pointer.
     if (typeof navigator !== 'undefined' && navigator.webdriver) return;
     try { const r = this.canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* ignore */ }
@@ -290,13 +428,37 @@ export class Game {
     ui.on('uiSound', () => { this.audio.init(); this.audio.play('ui'); });
     ui.on('startMode', (m) => this.startGame(m));
     ui.on('selectChar', (id) => this.selectCharacter(id));
-    ui.on('openSettings', (from) => { this.audio.init(); this.ui.openSettings(from); });
-    ui.on('closeSettings', () => { this.ui.closeSettings(); if (this.state === 'playing') this._lockPointer(); });
-    ui.on('settingsDefaults', () => { this.settings = { ...DEFAULT_SETTINGS }; this.ui.applySettingsToControls(this.settings); this._applySettings(true); });
-    ui.on('setting', (key, val) => { this.settings[key] = val; this._applySettings(true); });
+    ui.on('openSettings', (from) => { this.audio.init(); this.ui.openSettings(from); this._syncTouchHud(); });
+    ui.on('closeSettings', () => { this.ui.closeSettings(); this._syncTouchHud(); if (this.state === 'playing') this._lockPointer(); });
+    ui.on('settingsDefaults', () => {
+      // Defaults = the original desktop settings (High), except on phones/low-RAM devices where
+      // the default is Potato so "Defaults" does not push them back into an unplayable preset.
+      const rec = this.device.recommendedQuality;
+      this.settings = { ...DEFAULT_SETTINGS, quality: rec };
+      this.potatoAuto = rec === 'potato';
+      this.ui.applySettingsToControls(this.settings);
+      this._applySettings(true);
+    });
+    ui.on('setting', (key, val) => {
+      if (key === 'quality') this.potatoAuto = false;   // explicit choice from now on
+      this.settings[key] = val; this._applySettings(true);
+    });
     ui.on('saveSettings', () => this._saveSettings());
-    ui.on('openHowto', () => { this.audio.init(); this.ui.openOverlay('howto'); });
-    ui.on('closeOverlay', () => { this.ui.openOverlay(null); if (this.state === 'playing') this._lockPointer(); });
+    ui.on('chipSettings', () => {
+      if (this.state === 'playing') this.pause();
+      this.audio.init();
+      this.ui.openSettings(this.state === 'paused' ? 'pause' : 'menu');
+      this._syncTouchHud();
+    });
+    ui.on('dropFromBag', () => {
+      if (this.state !== 'playing') return;
+      this.ui.closeModalDom(); this.ui.modal = null;
+      this._syncTouchHud();
+      this._lockPointer();
+      this.dropItem();
+    });
+    ui.on('openHowto', () => { this.audio.init(); this.ui.openOverlay('howto'); this._syncTouchHud(); });
+    ui.on('closeOverlay', () => { this.ui.openOverlay(null); this._syncTouchHud(); if (this.state === 'playing') this._lockPointer(); });
     ui.on('resume', () => this.resume());
     ui.on('restart', () => { this.audio.init(); this.startGame(this.modeId); });
     ui.on('quit', () => { this.audio.init(); this._enterMenu(false); });
@@ -317,6 +479,7 @@ export class Game {
     this.ui.showHUD(false); this.ui.openOverlay(null); this.ui.closeModalDom(); this.ui.modal = null;
     this.ui.showJumpscare(false); this.ui.setHiding(false); this.ui.setAlert(''); this.ui.setPrompt(null); this.ui.setHint(null); this.ui.clearToasts();
     this.ui.showScreen('menu');
+    this._syncTouchHud();
     if (this.enemy) { this.enemy.group.visible = false; this.enemy.catchLock = false; this.enemy.playingDance = false; }
     if (this.player) { this.player.hiding = null; this.player.frozen = false; this.player.torchOn = false; this.player.torch.visible = false; }
     if (this.viewModel) this.viewModel.visible = false;
@@ -344,6 +507,7 @@ export class Game {
     this.state = 'paused'; this.keys.clear();
     this.ui.setPrompt(null); this.ui.setHint(null);
     this.ui.openOverlay('pause');
+    this._syncTouchHud();
     if (document.pointerLockElement) this._unlockPointer();
     this.audio.play('ui');
   }
@@ -351,6 +515,7 @@ export class Game {
     if (this.state !== 'paused') return;
     this.state = 'playing'; this.last = performance.now();
     this.ui.openOverlay(null);
+    this._syncTouchHud();
     this.audio.play('ui');
     this._lockPointer();
   }
@@ -392,8 +557,12 @@ export class Game {
       H.lightScale = 1;
       if (glass) { glass.color.setHex(0x18283a); glass.emissive.setHex(0x16263c); glass.emissiveIntensity = 0.5; glass.opacity = 0.42; }
     }
-    if (this.renderer) this.renderer.toneMappingExposure = 0.95 * this.settings.bright * (on ? 1.16 : 1);
+    if (this.renderer) this.renderer.toneMappingExposure = this._exposureFor(on);
     if (document.body) document.body.classList.toggle('daylight', on);
+  }
+  _exposureFor(day) {
+    const potato = this._q && this._q.id === 'potato';
+    return 0.95 * this.settings.bright * (day ? 1.16 : 1) * (potato ? 1.25 : 1);
   }
 
   async startGame(modeId) {
@@ -462,6 +631,7 @@ export class Game {
     this.ui.fade(false, 450);
     this._updateUI(true);
     this.state = 'playing'; this.last = performance.now();
+    this._syncTouchHud();
     this._lockPointer();
     if (this.modeId === 'tutorial') this.ui.toast('Tutorial: follow the steps on the left. He will follow you, but he cannot catch you.', 'info', 5200);
     else if (this.mode.daylight) this.ui.toast('Daylight. Every room is readable without a torch. He is still hunting. Press Tab for your notebook.', 'info', 5200);
@@ -614,7 +784,7 @@ export class Game {
     const day = this.isDayMode();
     const gp = e.group.position, blob = this.enemyBlob;
     if (blob) {
-      blob.visible = true;
+      blob.visible = this._passOn ? true : (!!e.group.visible && !!e.group.parent);
       blob.position.set(gp.x, gp.y + 0.022, gp.z);
       const s = (e.state === 'DANCE' ? 0.82 : 0.95) * (e.modelScale || 1);
       blob.scale.set(s, s * 0.86, 1);
@@ -630,6 +800,17 @@ export class Game {
   _renderFrame() {
     const r = this.renderer, e = this.enemy, cam = this.camera, ps = this.passScene, rt = this.passRT;
     r.setRenderTarget(null); r.autoClear = true;
+    if (!this._passOn) {
+      // Potato: a single plain forward render of the main scene (the enemy is parented there, so
+      // no render targets, depth mask, MSAA buffer or blend pass are needed). The contact blob
+      // and the jumpscare flash live in the main scene too.
+      const vis = !!(e && e.group.visible && e.group.parent);
+      if (vis) this._syncEnemyPassLook();
+      else if (this.enemyBlob) this.enemyBlob.visible = false;
+      if (this.jsLight) this.jsLight.visible = this.state === 'caught' && this.jsLight.intensity > 0;
+      r.render(this.scene, cam);
+      return;
+    }
     r.render(this.scene, cam);
     if (!ps || !rt || !e || !e.group.visible || !e.group.parent) return;
     const db = r.getDrawingBufferSize(this._dbSize || (this._dbSize = new THREE.Vector2()));
@@ -707,16 +888,18 @@ export class Game {
     const rawDt = (now - this.last) / 1000; this.last = now;
     const dt = clamp(Number.isFinite(rawDt) ? rawDt : 0.016, 0.001, 0.05);
     if (rawDt > 0) this.fps += (1 / rawDt - this.fps) * 0.05;
+    this._stepDynamicResolution(rawDt);
     this.frameCount++;
     if (this.state === 'menu' || this.state === 'boot') {
       this._menuT = (this._menuT || 0) + dt;
       this._updateMenuCamera(dt);
-      this.house.update(dt, this._menuT);
+      this.house.update(dt, this._menuT, this.camera.position);
     } else if (this.state === 'playing') {
       this._step(dt);
     } else if (this.state === 'caught') {
       this._stepCaught(dt);
     }
+    if (this.touchUI) this._syncTouchHud();   // keep touch pad / potato chip in step with state + overlays
     this._renderFrame();
   }
 
@@ -731,12 +914,21 @@ export class Game {
     this.noiseLevel = Math.max(0, (this.noiseLevel || 0) - dt * 0.85);
     const modal = !!this.ui.modal || !!this.ui.overlay;
     if (modal) this.keys.clear();
+    // Touch controls feed the same look / movement code the mouse and WASD use.
+    let analog = null;
+    if (this.touchUI && !modal) {
+      const ld = this.touchUI.consumeLook();
+      if (ld.x || ld.y) p.look(ld.x, ld.y, 2.4);
+      const mv = this.touchUI.move();
+      if (mv.x || mv.y) analog = mv;
+    }
     p.frozen = this.playerStun > 0 || this.finalDance || modal;
-    p.update(dt, p.frozen ? EMPTY_KEYS : this.keys, H.activeColliders);
+    p.update(dt, p.frozen ? EMPTY_KEYS : this.keys, H.activeColliders, (p.frozen || !analog) ? null : analog);
     // player input-driven tutorial checks
     if (!p.hiding) {
       if (p.moveSpeed > 0.5) this.tutMoved += p.moveSpeed * dt;
-      if ((this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) && p.moveSpeed > 3.0) this.tutRunTime += dt;
+      const running = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || !!(analog && analog.run);
+      if (running && p.moveSpeed > 3.0) this.tutRunTime += dt;
     }
     this._updateViewModel(dt);
     if (p.torch && p.torchOn) p.torch.intensity = p.torchBase * (0.93 + 0.07 * Math.sin(this.elapsed * 41) * Math.sin(this.elapsed * 17.3));
@@ -747,8 +939,8 @@ export class Game {
     if (this.state === 'playing') this._scanInteract();
     this._updatePrompt();
     this._updatePickups();
-    // house animation
-    H.update(dt, this.elapsed);
+    // house animation (potato uses the player position to pick its nearest 3 lights)
+    H.update(dt, this.elapsed, p.pos);
     // audio listener + enemy state
     const eye = p.camera.position;
     const fwd = p.forwardVector(new THREE.Vector3());
@@ -1119,6 +1311,7 @@ export class Game {
   _openNote(note, hint) {
     this.ui.openNote(note);
     this._unlockPointer();
+    this._syncTouchHud();
     this._noteHint = hint || '';
     if (this._noteHint) this.ui.toast(this._noteHint, 'clue', 3200);
   }
@@ -1197,6 +1390,7 @@ export class Game {
     const d = document.getElementById('kp-display'); if (d) d.textContent = '----';
     const s = document.getElementById('kp-sub'); if (s) { s.textContent = 'Enter the 4-digit code'; s.className = 'kp-sub'; }
     this._unlockPointer();
+    this._syncTouchHud();
     this.audio.play('keypadBeep', { vol: 0.6 });
   }
 
@@ -1404,6 +1598,7 @@ export class Game {
     }
     this.catchInfo = { reason: reason || 'caught', time: 0 };
     this.state = 'caught'; this.keys.clear();
+    this._syncTouchHud();
     this.ui.setPrompt(null); this.ui.setHint(null);
     this.ui.openOverlay(null);
     // Close the notebook / a note / the keypad if it was open — otherwise the modal would still be up
@@ -1488,7 +1683,7 @@ export class Game {
     cam.lookAt(target.x + Math.sin(this.jsShake) * 0.03, target.y + Math.cos(this.jsShake * 1.3) * 0.03, target.z);
     cam.rotateZ(Math.sin(t * 40) * 0.035 * Math.max(0, 1.1 - t));
     if (this.jsLight) this.jsLight.intensity = 1.5 * (0.65 + 0.35 * Math.abs(Math.sin(t * 46)));
-    this.house.update(dt, this.elapsed + t);
+    this.house.update(dt, this.elapsed + t, this.player.pos);
     this._updateViewModel(dt);
     if (t >= 1.18) this._afterCaught();
   }
@@ -1523,7 +1718,7 @@ export class Game {
       const baseI = since < 0 ? 1.25 + 0.55 * (t / K.impact) : 1.5 + 2.3 * Math.exp(-since * 5.0);
       this.jsLight.intensity = baseI * flick;
     }
-    this.house.update(dt, this.elapsed + t);
+    this.house.update(dt, this.elapsed + t, this.player.pos);
     this._updateViewModel(dt);
     if (t >= K.total) this._afterCaught();
   }
@@ -1548,6 +1743,7 @@ export class Game {
     this.caughtCount++; this.daysLost++;
     if (this.caughtCount >= this.mode.days) { this._gameOver(); return; }
     this.state = 'respawning';
+    this._syncTouchHud();
     await this.ui.fade(true, 320);
     const p = this.player, e = this.enemy;
     // Wake up with a clean slate: no open modal/overlay, no held keys, no stun.
@@ -1578,6 +1774,7 @@ export class Game {
     this.last = performance.now();
     await this.ui.fade(false, 420);
     this.state = 'playing';
+    this._syncTouchHud();
     this.ui.toast(`You wake up elsewhere. ${this.mode.daylight ? 'Day' : 'Night'} ${this.caughtCount + 1} of ${this.mode.days}. He is still here.`, 'warn', 4200);
     this._lockPointer();
   }
@@ -1596,6 +1793,7 @@ export class Game {
 
   _gameOver() {
     this.state = 'gameover';
+    this._syncTouchHud();
     this.ui.showHUD(false); this.ui.showScreen('gameover');
     this.ui.showGameOver(this._stats());
     this.enemy.group.visible = false; this.viewModel.visible = false;
@@ -1607,6 +1805,7 @@ export class Game {
   async _win() {
     if (this.state !== 'playing') return;
     this.state = 'win'; this.keys.clear();
+    this._syncTouchHud();
     this.ui.setPrompt(null); this.ui.setHint(null); this.ui.setAlert(''); this.ui.setHiding(false);
     this.audio.play('win');
     this.audio.setEnemyState({ pos: { x: 0, y: -30, z: 0 }, state: 'MENU', speed: 0, dist: 99, threat: 0 });
@@ -1625,14 +1824,16 @@ export class Game {
   openNotebook() {
     if (this.state !== 'playing' || this.ui.modal) return;
     this.openedNotebook = true;
-    this.ui.openNotebook(this.clues, this.notes);
+    this.ui.openNotebook(this.clues, this.notes, this.hand ? ITEMS[this.hand] : null);
     this._unlockPointer();
+    this._syncTouchHud();
     this.audio.play('paper', { vol: 0.7 });
   }
 
   closeModal() {
     const was = this.ui.modal;
     this.ui.closeModalDom();
+    this._syncTouchHud();
     if (was === 'keypad' && this.state === 'playing') this.audio.play('ui', { vol: 0.5 });
     if (this.state === 'playing') this._lockPointer();
   }
@@ -1732,6 +1933,7 @@ export class Game {
       const want = this._modeBadge();
       if (want !== this._badgeText) { this._badgeText = want; ui.setBadge(want); }
     }
+    this._syncTouchHud();
     void force;
   }
 
@@ -1820,8 +2022,11 @@ export class Game {
       player: { x: +p.pos.x.toFixed(2), y: +p.pos.y.toFixed(2), z: +p.pos.z.toFixed(2), yaw: +p.yaw.toFixed(2), hiding: p.hiding, torch: p.torchOn, crouched: p.crouched, floor: p.floor, daylight: this.isDayMode() },
       enemy: { x: +e.pos.x.toFixed(2), y: +e.pos.y.toFixed(2), z: +e.pos.z.toFixed(2), state: e.state, speed: +e.speed.toFixed(2), dist: +e.distToPlayer.toFixed(2), grace: +e.grace.toFixed(2), danceTimer: +e.danceTimer.toFixed(2), hasLOS: !!e.hasLOS, pathLen: e.path ? e.path.length : 0, anim: e.animMode, danceCount: e.danceCount, kicking: !!e.kicking, hasKick: !!e.hasKick },
       fps: Math.round(this.fps), elapsed: +this.elapsed.toFixed(1), timings: this.timings || null,
+      quality: this.settings.quality, passOn: !!this._passOn, touch: this._isTouchActive(), device: this.device,
+      viewScale: this.viewScale, pixelRatio: this.renderer ? this.renderer.getPixelRatio() : 1,
     };
   }
+  debugSetViewScale(s) { this.viewScale = clamp(+s || 1, 0.2, 1); this._onResize(); return this.viewScale; }
 
 
 }

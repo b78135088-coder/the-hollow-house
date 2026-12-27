@@ -293,3 +293,149 @@ input[type=range]::-moz-range-thumb { width: 15px; height: 15px; border: none; b
 /* Daylight mode: the film vignette and grain ease off so the sunlit house reads clearly. */
 body.daylight #fx-vignette { background: radial-gradient(ellipse at 50% 48%, rgba(0,0,0,0) 58%, rgba(24, 34, 46, 0.10) 82%, rgba(18, 26, 36, 0.30) 100%); }
 body.daylight #fx-grain { opacity: 0.045; }
+
+/* ================================================ POTATO + TOUCH / MOBILE ================================================ */
+/* Opt-in mobile layer. Desktop High/Low rules above are untouched; every rule below is scoped to
+   a body class that is only set on touch-first devices (body.is-touch / body.touch-on) or when the
+   Potato preset is active (body.potato). */
+
+/* Potato: no animated grain, no backdrop blur, cheap gallery vignette */
+body.potato #fx-grain { display: none; }
+body.potato #fx-vignette { background: radial-gradient(ellipse at 50% 48%, rgba(0,0,0,0) 50%, rgba(0,0,0,0.5) 100%); }
+body.potato .panel, body.potato .overlay, body.potato .modal, body.potato .hint-pill { backdrop-filter: none; -webkit-backdrop-filter: none; }
+body.potato #fx-alert.chase { animation: none; opacity: 0.85; }
+
+/* Potato chip in the HUD (tells you which preset is active; tap opens Settings) */
+.potato-chip { align-self: flex-start; pointer-events: auto; display: inline-flex; align-items: center; gap: 6px;
+  margin: 0; padding: 4px 9px; background: rgba(10, 8, 6, 0.72); border: 1px solid rgba(143, 176, 138, 0.5); border-radius: 2px;
+  color: #a9c7a2; font-family: var(--sans); font-size: 9.5px; letter-spacing: 0.18em; text-transform: uppercase; }
+.potato-chip .dot { width: 6px; height: 6px; border-radius: 50%; background: #8fb08a; box-shadow: 0 0 6px rgba(143, 176, 138, 0.8); }
+.potato-chip:active { background: rgba(30, 26, 20, 0.9); }
+
+/* How-to list: touch steps are hidden on desktop and swapped in on touch devices */
+.touch-only { display: none; }
+body.is-touch .touch-only { display: block; }
+body.is-touch .howto-grid ul.keys:not(.touch-only) { display: none; }
+body.is-touch .howto-grid .touch-only { margin-top: 0; }
+
+/* Notebook drop button: touch-only (on desktop the G key drops the held item) */
+.nb-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.nb-foot .small { margin: 0; flex: 1; }
+.nb-foot .btn { width: auto; flex: 0 0 auto; padding: 9px 16px; align-items: center; font-size: 13px; }
+body:not(.is-touch) #nb-drop { display: none !important; }
+body.is-touch .nb-foot { flex-direction: column-reverse; align-items: stretch; gap: 10px; }
+body.is-touch .nb-foot .btn { justify-content: center; padding: 13px 16px; }
+
+/* Touch devices: kill native gestures / tap flash, no sticky hover transforms.
+   Panels that scroll (menus, how-to, settings, notebook, notes) keep vertical panning. */
+body.is-touch, body.is-touch #app { touch-action: none; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+body.is-touch .sheet, body.is-touch .menu-wrap, body.is-touch .screen, body.is-touch .overlay, body.is-touch .modal { touch-action: pan-y; }
+body.is-touch .sheet, body.is-touch .nb-list { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+body.is-touch .btn:hover { transform: none; }
+body.is-touch .btn:active { transform: scale(0.985); border-color: rgba(243, 207, 142, 0.8); }
+body.is-touch .sheet { padding: 20px 16px; width: min(560px, 94vw); max-height: 92vh; }
+/* Settings on phones: label + value on row 1, the slider / quality buttons full width on row 2 */
+body.is-touch .slider-row { grid-template-columns: 1fr 60px; gap: 6px 12px; }
+body.is-touch .slider-row > span { grid-column: 1; grid-row: 1; }
+body.is-touch .slider-row > output { grid-column: 2; grid-row: 1; }
+body.is-touch .slider-row > input[type="range"], body.is-touch .slider-row > .seg { grid-column: 1 / -1; grid-row: 2; width: 100%; }
+body.is-touch .seg button { padding: 10px 8px; font-size: 13px; }
+body.is-touch .howto-grid { grid-template-columns: 1fr; gap: 14px; }
+/* Long How-to sheet on a phone: keep Back reachable at the bottom of the scroll area */
+body.is-touch #btn-howto-close { position: sticky; bottom: 0; width: 100%; background: linear-gradient(180deg, rgba(30, 23, 15, 0.98), rgba(14, 11, 8, 0.99)); box-shadow: 0 -14px 18px rgba(10, 8, 6, 0.9); }
+body.is-touch .sheet.narrow { width: min(440px, 94vw); }
+body.is-touch .overlay, body.is-touch .modal { backdrop-filter: none; -webkit-backdrop-filter: none; }
+body.is-touch .sheet { overflow-x: hidden; }
+body.is-touch .slider-row input[type="range"] { height: 34px; }
+body.is-touch .seg button { min-height: 40px; padding: 8px 12px; }
+body.is-touch .kp-grid button { padding: 16px 0; font-size: 22px; }
+body.is-touch .settings-grid { gap: 16px; }
+body.is-touch .kp-hint { display: none; }
+body.is-touch .kp-x { font-size: 20px; padding: 6px 10px; }
+body.is-touch .btn { padding: 15px 18px; }
+body.is-touch .paper { padding: 24px 20px 20px; }
+body.is-touch .paper p { font-size: 15.5px; line-height: 1.55; }
+body.is-touch .keypad { width: min(340px, 92vw); }
+
+/* Touch HUD: compact panels, small icons-only hotbar, no keyboard hints */
+body.touch-on #hud-keyhint { display: none; }
+body.touch-on #hud-top-left { top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); width: min(50vw, 236px); gap: 5px; }
+body.touch-on #hud-top-right { top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); width: min(38vw, 172px); gap: 5px; }
+body.touch-on .panel { padding: 7px 9px; backdrop-filter: none; -webkit-backdrop-filter: none; }
+body.touch-on .panel-title { font-size: 11px; margin-bottom: 4px; letter-spacing: 0.1em; }
+body.touch-on .hud-badge { font-size: 8.5px; padding: 3px 7px; letter-spacing: 0.14em; }
+body.touch-on #obj-list { gap: 2px; }
+body.touch-on #obj-list li { font-size: 10.5px; gap: 5px; line-height: 1.28; }
+body.touch-on #obj-list li em { font-size: 9.5px; }
+body.touch-on #tut-text { font-size: 11px; line-height: 1.35; }
+body.touch-on .status-row { font-size: 10px; padding: 1px 0; }
+body.touch-on .status-row .k { font-size: 8.5px; }
+body.touch-on #hud-hint { position: absolute; top: 100%; right: 0; margin-top: 5px; width: max-content; max-width: 58vw; font-size: 10px; padding: 4px 8px; animation: none; line-height: 1.3; }
+
+body.touch-on #hud-bottom { left: 50%; bottom: max(8px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: auto; max-width: 46vw; gap: 6px; }
+body.touch-on #hud-hotbar { gap: 6px; }
+body.touch-on .slot { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px;
+  min-width: 0; width: 58px; padding: 5px 3px 4px; box-shadow: 0 4px 14px rgba(0,0,0,0.45); }
+body.touch-on .slot .slot-key, body.touch-on .slot-label { display: none; }
+body.touch-on .slot-icon { width: 28px; height: 28px; border-radius: 2px; }
+body.touch-on .slot-icon svg { width: 21px; height: 21px; }
+body.touch-on .slot.device .device-icon { font-size: 19px; }
+body.touch-on .slot-name { font-size: 8.5px; letter-spacing: 0; max-width: 54px; overflow: hidden; text-overflow: ellipsis; text-align: center; line-height: 1.2; }
+body.touch-on .slot-meter { width: 100%; margin-top: 2px; height: 2px; }
+body.touch-on #hud-prompt { max-width: min(78vw, 360px); padding: 6px 10px; font-size: 11.5px; gap: 6px; text-align: center; line-height: 1.25; }
+body.touch-on #hud-prompt .key { display: none; }
+body.touch-on #hud-toasts { position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); width: min(84vw, 360px); }
+body.touch-on .toast { font-size: 11.5px; padding: 6px 10px; }
+body.touch-on #crosshair { opacity: 0.85; }
+
+/* ------------------------------------------------ touch controls */
+/* Sits above the canvas / film effects (z 1–8) but below the HUD (z 10) so the HUD's one
+   interactive touch control (the potato chip) stays tappable; the HUD itself is pointer-events:none. */
+#touch-ui { position: absolute; inset: 0; z-index: 9; pointer-events: none; }
+#touch-ui.hidden { display: none !important; }
+#touch-look { position: absolute; inset: 0; pointer-events: auto; touch-action: none; }
+#touch-stick { position: absolute; left: 0; bottom: 0; width: clamp(140px, 36vw, 220px); height: clamp(190px, 50vh, 340px);
+  pointer-events: auto; touch-action: none; z-index: 2; }
+#touch-stick-base { position: absolute; width: 104px; height: 104px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, rgba(20, 15, 10, 0.34), rgba(10, 8, 6, 0.5));
+  border: 1px solid rgba(217, 166, 90, 0.4); box-shadow: inset 0 0 18px rgba(0,0,0,0.45); transition: border-color 0.12s; }
+#touch-stick-base.active { border-color: rgba(243, 207, 142, 0.85); }
+#touch-stick-nub { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, rgba(243, 207, 142, 0.85), rgba(140, 100, 55, 0.85));
+  border: 1px solid rgba(255, 228, 180, 0.65); box-shadow: 0 3px 10px rgba(0,0,0,0.55); pointer-events: none; }
+#touch-pad { position: absolute; right: max(10px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; align-items: flex-end; gap: 7px; pointer-events: auto; touch-action: none; z-index: 2; }
+.touch-row { display: flex; align-items: flex-end; gap: 7px; }
+.touch-btn { display: flex; align-items: center; justify-content: center; padding: 0; margin: 0; border-radius: 50%;
+  background: rgba(14, 11, 8, 0.58); border: 1px solid rgba(217, 166, 90, 0.45); color: var(--bone);
+  font-family: var(--sans); font-weight: 700; letter-spacing: 0.04em; touch-action: none; user-select: none; -webkit-user-select: none;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.45); transition: background 0.08s, border-color 0.08s, transform 0.06s; }
+.touch-btn.touch-mini { width: 44px; height: 44px; font-size: 9.5px; }
+.touch-btn.touch-mid { width: 54px; height: 54px; font-size: 9.5px; }
+.touch-btn.touch-run { width: 62px; height: 62px; font-size: 11px; }
+.touch-btn.touch-use { width: 78px; height: 78px; font-size: 13px; border-color: rgba(243, 207, 142, 0.75); background: rgba(42, 31, 18, 0.66); color: var(--amber-bright); }
+.touch-btn.down { transform: scale(0.93); background: rgba(74, 58, 36, 0.82); }
+.touch-btn.on { background: rgba(122, 92, 48, 0.82); border-color: var(--amber-bright); color: #fff1d4; }
+.touch-btn.active { background: rgba(92, 68, 140, 0.82); border-color: #c9a6ff; color: #efe4ff; }
+.touch-btn.dim { opacity: 0.42; }
+
+/* Phones in portrait: the bottom-centre gap between joystick and button pad is too narrow for
+   the hotbar, so lift the hotbar / prompt / toasts just above the controls instead. */
+@media (orientation: portrait) and (max-width: 700px) {
+  body.touch-on #hud-bottom { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 206px); width: min(340px, 80vw); max-width: 80vw; }
+  body.touch-on #hud-prompt { max-width: 80vw; }
+}
+
+/* Small phones in landscape: shave the top panels so the view stays open */
+@media (max-height: 460px) {
+  body.touch-on #hud-bottom { bottom: max(8px, env(safe-area-inset-bottom)); width: auto; max-width: 46vw; }
+  body.touch-on #hud-prompt { max-width: 44vw; }
+  body.touch-on #obj-list li em { display: none; }
+  body.touch-on #hud-top-left { width: min(42vw, 220px); }
+  body.touch-on #hud-top-right { width: min(34vw, 160px); }
+  #touch-stick { height: 78vh; width: clamp(140px, 26vw, 210px); }
+  .touch-btn.touch-mini { width: 40px; height: 40px; }
+  .touch-btn.touch-mid { width: 48px; height: 48px; }
+  .touch-btn.touch-run { width: 56px; height: 56px; }
+  .touch-btn.touch-use { width: 68px; height: 68px; }
+}

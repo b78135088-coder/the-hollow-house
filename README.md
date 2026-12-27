@@ -1,6 +1,6 @@
 # THE HOLLOW HOUSE
 
-A first-person Three.js horror escape game for desktop browsers. You wake in the foyer of a rotting house.
+A first-person Three.js horror escape game for desktop browsers — with a **mobile-friendly version** (touch controls + a **Potato** graphics preset for 4 GB RAM phones). You wake in the foyer of a rotting house.
 Pick who hunts you on the main menu: the Boy in a burgundy tracksuit, or the Man who walks in and kicks.
 Either one roams the three floors and the yard. Find the padlock key, enter the keypad code, pry off three
 planks, cut the alarm and unlock the front door with the master key — before your fifth night runs out.
@@ -9,9 +9,11 @@ Everything in the house (geometry, textures, sounds, names, puzzle layout) is or
 code. The only external assets are the supplied FBX character files, which are used **unmodified**.
 
 **Play online:** <https://b78135088-coder.github.io/the-hollow-house/> — desktop browser with WebGL2
-(Chrome, Edge or Firefox). The first load streams about 110 MB of character FBX files, so give the loading
-screen a moment. The second hunter (the Man) is only downloaded the first time you pick him (~46 MB) and is
-cached for the rest of the session.
+(Chrome, Edge or Firefox), or a phone/tablet browser (Chrome / Safari). On a phone or tablet the game switches
+to touch controls and selects the **Potato** preset automatically; on a desktop nothing changes (High by
+default, Low and Potato available in Settings). The first load streams about 110 MB of character FBX files,
+so give the loading screen a moment. The second hunter (the Man) is only downloaded the first time you pick
+him (~46 MB) and is cached for the rest of the session.
 
 ---
 
@@ -61,6 +63,46 @@ house is generated and the character FBX is parsed and its dance clip retargeted
 | `Q` | Wind the music box (see below) |
 | `Tab` | Notebook (code fragments, notes, objectives) |
 | `Esc` | Pause / close |
+
+### Touch controls (phones and tablets)
+
+Touch controls exist only on touch-first devices (phones/tablets); on a computer — even with Potato selected —
+the mouse + keyboard + pointer-lock controls above are used unchanged.
+
+| Touch input | Action |
+| --- | --- |
+| Left thumb (anywhere in the lower-left stick zone) | Move — the stick appears where your thumb lands; push further to walk faster |
+| Drag anywhere else on the screen | Look around (2.4× the mouse sensitivity) |
+| **USE** | Use / search / open / pick up / hide (same as `E`) |
+| **RUN** | Toggle run on/off (louder — he hears running) |
+| **CROUCH** | Toggle crouch |
+| **TORCH** | Torch on/off |
+| **♫** | Wind the music box (shows dim when empty, purple while he dances) |
+| **BAG** | Notebook; while holding an item a **Drop** button appears in it (same as `G`) |
+| **II** | Pause (Resume, Settings, Restart, Quit) |
+| Keypad / menus | All buttons, keypad keys and sliders work by tap |
+
+## Graphics presets (High / Low / Potato)
+
+Settings → Graphics (also opened by tapping the **POTATO GRAPHICS** chip in the top-left HUD):
+
+| Preset | What it is | Anti-alias | Shadows | Pixel ratio | Lights | Enemy pass | Extras |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **High** | the original desktop look | MSAA | yes | up to 1.5 | all fixtures (12 bulbs + torch + furnace + moon/hemi) | yes (true-tone rig) | full-res procedural textures, ACES tone mapping, film grain, blur panels |
+| **Low** | the original desktop "Low" | no | no | up to 0.75 | all | yes | full-res textures, ACES |
+| **Potato** | for 4 GB RAM phones and weak devices | no | no | starts 0.7, **dynamic** down to 0.34 (retunes toward ~31 fps) | **nearest 3 ceiling fixtures** around you (the rest are switched off; 1.35× boost; furnace glow only within 12 m of the boiler room) | **no** — enemy drawn in the main scene with a single forward pass, no depth/render targets | procedural textures painted at half size, linear tone mapping + a small exposure lift, no film grain, no backdrop blur, HUD chrome thinned on touch |
+
+- **Automatic choice:** a phone/tablet gets **Potato** on first visit; a desktop gets **High** (even with 4 GB
+  RAM). Pressing **Defaults** in Settings resolves to Potato on touch-first devices and High on desktop.
+- **Manual choice:** pick any preset in Settings on any device. An explicit saved choice (`localStorage`) is
+  always respected on the next visit; clearing site data returns to the automatic choice.
+- **Device tuning:** on top of the Potato base (start scale 0.7, floor 0.34, ~31 fps target), devices reporting
+  ≤ 2 GB RAM run a 0.66 ceiling / 0.3 floor / ~26 fps target, ≤ 3 GB run 0.8 ceiling / 0.32 floor / ~28 fps, and
+  ≤ 4 CPU cores lower the pixel-ratio ceiling to 0.85 (a 4 GB / 4-core phone therefore starts around 0.6× DPR).
+- **PC version:** on a desktop at High or Low, the render path, lighting, post effects, mouse capture and HUD
+  are exactly as before. Potato on a desktop still uses the mouse and keyboard — it only changes rendering.
+- **Touch controls** are tied to the device (touch-first), not to the preset: a phone on High or Low still gets
+  the touch pad, and a desktop on Potato never does.
 
 ## Modes
 
@@ -195,7 +237,9 @@ src/config.js         modes, player/device constants, items, steps
 src/layout.js         hand-authored floor plan + generateLayout(seed) random item placement & validation
 src/house.js          procedural house builder, doors, containers, hiding, traps, bulbs, batching
 src/props.js          furniture/props builders
-src/textures.js       procedural canvas textures (wallpaper, wood, tiles...)
+src/textures.js       procedural canvas textures (wallpaper, wood, tiles...), half-size painting for Potato
+src/quality.js        High / Low / Potato presets, device detection, dynamic-resolution tuning
+src/touch.js          touch controls: thumb stick, drag-look layer, button pad
 src/physics.js        floorAt, capsule movement, colliders, stairs
 src/nav.js            nav grid builder, A*, LOS, portals, disconnected-pocket pruning
 src/player.js         first-person controller, camera, torch, hiding camera
@@ -221,6 +265,8 @@ With the dev server running on `http://127.0.0.1:5173`:
 npm run test:logic    # Node-only: layout solvability (400 seeds), nav connectivity, config invariants (35 checks)
 npm run test:e2e      # headless Chrome playthrough, incl. Daylight, respawn & pursuit -> screenshots/e2e-report.json (94 checks)
 npm run test:character # character selector, lazy load, persistence, failure fallback, Man look/height, the Man's dance + kick catch (36 checks)
+npm run test:mobile   # headless 4 GB Android phone (390x844 touch) + 4 GB desktop: auto Potato, touch stick/look/buttons, dynamic resolution, desktop unchanged (60 checks)
+npm run test:stairs   # basement-stair floor cut-out: terrain hole + raycasts + walking down the cellar stairs on PC (W) and phone (thumb stick) (23 checks)
 node tests/check-extra.mjs # enemy opens doors, walk anim rate follows speed, garden door + yard
 node tests/visual.mjs # enemy/room screenshots (night) -> screenshots/visual-*.png
 node tests/visual-day.mjs # Daylight mode screenshots -> screenshots/day-*.png
@@ -236,7 +282,22 @@ Launch flags and Chrome path are at the top of each test (`C:/Program Files/Goog
 ## Known limitations
 
 - Frame rate was only measured under software rendering (SwiftShader), not on a real GPU, so the 60 FPS
-  target on an 8 GB PC is unverified.
+  target on an 8 GB PC is unverified; the mobile Potato preset is tuned for 4 GB RAM phones but has not been
+  profiled on a physical handset (only in a headless 390×844 touch emulation with 4 GB / 4-core overrides).
+- Pointer lock is replaced by touch controls on phones; address-bar height changes are handled by `resize` /
+  `orientationchange` / `visualViewport` listeners and controls respect `safe-area-inset` padding, verified in
+  emulation only (not on a physical phone).
+- On the very first mobile load the ~110 MB character FBX files still have to be downloaded and parsed, which
+  on a slow phone connection and low-end CPU can take a while; the loading screen stays up until it is ready.
+
+## Fixed: basement stairs floor
+
+Walking down the cellar stairs used to go *through* the floor: the outdoor dirt plane (a 96 x 96 m sheet at
+y = -0.03, inside the ground-floor slab) still covered the stair opening that the slab cuts out. The terrain is
+now built from a shape with the ground-floor stair opening (cellar stairwell, plus a 6 cm seam tucked under the
+slab edge) cut out of it; the surrounding dirt, texture scale and physics are unchanged. This is shared house
+geometry, so the fix applies to both the PC and the mobile version. `npm run test:stairs` covers it in headless
+Chrome (terrain mesh checks, raycasts, and walking from the pantry down to the basement on PC and on a phone).
 - Modes are Tutorial, Easy and Daylight — there is no Normal/Hard difficulty, as requested.
 - Chase uses the walk clip sped up because no run clip was supplied.
 - The Man (character 2) is loaded on demand (about 46 MB of FBX): first pick in a browser without a warm

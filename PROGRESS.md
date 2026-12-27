@@ -127,6 +127,66 @@ Status legend: [ ] not started, [~] in progress, [x] done and tested.
   authored material (`#cccccc`, shininess 25, no emissive) and 1.71 m scale remain byte-for-byte the same
   behaviour. Verified visually in torch, dark and daylight plus kick frames at 0.30/0.44/0.52/0.62 s.
 
+## Update: mobile version + Potato graphics preset (PC version unchanged)
+- [x] `src/quality.js`: `QUALITY` presets — `high` (original: MSAA, shadows, DPR ≤ 1.5, full lights, enemy pass,
+  ACES, full-res textures) and `low` (original: no shadows, DPR ≤ 0.75, full lights, enemy pass) are unchanged;
+  new `potato` (no MSAA, no shadows, DPR ceiling 0.7 × start scale 0.7 → min 0.34 with dynamic resolution
+  toward ~31 fps, nearest 3 ceiling fixtures + 1.35× boost + furnace glow only within 12 m, enemy pass off —
+  single forward pass, no screen-size render target, procedural textures painted at half size (256/128),
+  linear tone mapping + 1.25× exposure, anisotropy 1, no film grain / backdrop blur). `detectDevice()` measures
+  touch-primary vs desktop (UA / coarse+touch / small screen without fine pointer, RAM, cores);
+  `tuneForDevice()` tightens caps for ≤ 2 GB / ≤ 3 GB RAM and ≤ 4 cores.
+- [x] Auto-select: touch-first devices default to **Potato**, desktops stay **High** (even at 4 GB RAM);
+  explicit saved `quality` always wins; Settings → Defaults resolves to Potato on touch-first devices, High on
+  desktop; Settings buttons are Potato / Low / High with updated help text.
+- [x] Touch controls (`src/touch.js`, built only on touch-first devices): dynamic left-thumb joystick (analog
+  speed, run toggle), drag-anywhere look layer (2.4× mouse sensitivity via `Player.look(dx, dy, gain)`), button
+  pad [II][BAG][♫] / [TORCH][CROUCH] / [RUN][USE] with pressed/on/dim/active states; pause/bag/torch/crouch/run
+  toggles stay in sync; touch controls hide in menus, modals, pause, settings, catch/respawn and end screens.
+  Touch-only **Drop** button in the notebook (`#nb-drop`, hidden on desktop) replaces `G`. On-screen keypad
+  buttons fixed (`#kp-grid` id) and enlarged, all menus/notes scroll and respect safe-area insets. Pointer lock
+  is never requested on touch devices; click-to-lock, Escape, keyboard and HUD are unchanged on desktop.
+- [x] `src/house.js`: `setLightMode('focus')` keeps the nearest 3 fixture groups/lights visible around the
+  player (`House.update(dt, elapsed, focusPos)`), restoring everything in `'full'` mode.
+- [x] `src/textures.js`: `setTextureScale()` halves procedural canvas textures in Potato before the first build.
+- [x] `src/game.js`: preset application (renderer DPR, tone mapping/exposure, shadow map, house light mode,
+  enemy pass reparenting of the contact blob/torch light, material recompile on shadow/pass change, body classes
+  `potato` / `q-low`), dynamic-resolution stepper, touch state sync (`_syncTouchHud` on every state/modal/overlay
+  change), touch input in `_step`, potato render path renders the scene once with the enemy in the main scene.
+  `debugInfo` adds `quality, passOn, touch, device, viewScale, pixelRatio`; `debugSetViewScale`.
+- [x] `src/ui.js` + `index.html` + `src/style.css`: potato HUD chip (tap → Settings), touch hint copy, `.touch-only`
+  How-to steps, compact touch HUD, portrait layout lifts hotbar/prompt/toasts above the controls, landscape media
+  query, touch-safe scrolling, notebook Drop button (touch only), `touch-action`/tap-highlight/overscroll guards.
+- [x] `tests/mobile.mjs` (`npm run test:mobile`, 60 checks, headless): 4 GB / 4-core Android phone 390×844 DPR 3
+  (boot detection, auto Potato, renderer/tone map/AA/shadows/pass off, tiny buffer, half-res textures, focus
+  lighting, How-to single column + sticky Back, layout in portrait + landscape, look drag via CDP touch,
+  joystick movement + release, button pad toggles, notebook + Drop, keypad by tap, pause, chip → Settings
+  (touch sliders/quality buttons fit the sheet), High/Low/Potato switching on a phone, dynamic resolution
+  up/down/floor, saved manual choice, no pointer lock, zero errors) and 4 GB desktop
+  (auto High, original render path, no touch UI, manual Potato renders cheap without touch controls, pointer
+  lock path intact, back to High restores everything, Defaults = High, saved choice + corrupt fallback).
+- [x] Regression: `test:logic` (all pass), `test:e2e` (94/94), `test:character` (36/36), `test:mobile` (60/60),
+  `npm run build`; docs updated; published to GitHub Pages.
+
+## Update: basement (cellar) stairs floor cut-out
+- [x] Bug: walking down the cellar stairs went *through* the floor. Cause: the outdoor ground plane
+  (`PlaneGeometry(96, 96)` at y = -0.03, inside the ground-floor slab) still covered the cellar stair opening
+  that the ground-floor slabs cut out, so the dirt sheet sat across the stairs at floor level.
+- [x] Fix in `src/house.js` `_buildFloorsAndCeilings()`: the terrain is now a `ShapeGeometry` of the same
+  96 x 96 m extents with every ground-floor stair hole (`holesByLevel.ground` = cellar stairwell) cut out as a
+  `Path`, enlarged by a 6 cm seam that tucks under the slab edge; UVs are recomputed to the old 0..1 mapping
+  so the dirt tiling matches the removed `PlaneGeometry`. Same material, same y, same shadow flags. Shared
+  geometry, so PC and mobile both get the fix; the mesh is batched with the other static surfaces as before
+  in High, Low and Potato.
+- [x] `tests/basement-stairs.mjs` (`npm run test:stairs`, 23 checks, headless): terrain mesh extent/UV/area
+  (96x96 minus the cut-out hole, no triangles inside the stairwell), 27 straight-down rays over the stair
+  hit wooden treads, rays up from inside the stairwell reach the ceiling, outside rays still hit the dirt;
+  then real-input walks from the pantry down to the basement (y 0 -> -3, monotone, hugging the ramp) on a
+  desktop PC with the W key (High) and on an emulated 4 GB Android phone with the on-screen thumb stick
+  (Potato), plus screenshots from the top / middle / bottom of the stairs. `debugInfo` unchanged.
+- [x] Regression: `test:logic`, `test:e2e` (94/94), `test:character` (36/36), `test:mobile` (60/60),
+  `test:stairs` (23/23), `npm run build`; docs updated; published to GitHub Pages.
+
 ## Session log
 - Phase 0 completed; START received. User notes: no run clip, only walk; dance mesh differs from walk character.
 - Implemented all modules, wrote tests, ran headless smoke + probe, then full E2E.
