@@ -13,6 +13,7 @@
     "test:character": "node tests/character.mjs",
     "test:mobile": "node tests/mobile.mjs",
     "test:stairs": "node tests/basement-stairs.mjs",
+    "test:hunter-stairs": "node tests/enemy-stairs.mjs",
     "test:android": "node tests/android-hooks.mjs",
     "apk": "powershell -ExecutionPolicy Bypass -File android/build-apk.ps1"
   },

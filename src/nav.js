@@ -11,6 +11,9 @@ class MinHeap {
 
 const CELL = 0.5;
 const CLEAR_R = 0.31;
+// String-pull smoothing keeps this clearance from colliders; with 0.1 m sampling that is a real
+// clearance of at least 0.43 m, leaving room for the hunter's 0.31 m capsule plus corner cutting.
+const SMOOTH_R = 0.48;
 
 export class NavGraph {
   constructor(colliders, height = 1.72) {
@@ -156,7 +159,8 @@ export class NavGraph {
 
   _clearStraightAtLevel(ax, ay, az, bx, bz, radius = CLEAR_R) {
     const dist = Math.hypot(bx - ax, bz - az);
-    const steps = Math.max(1, Math.ceil(dist / 0.2));
+    // 0.1 m sampling so thin rail ends / newel corners are never stepped over
+    const steps = Math.max(1, Math.ceil(dist / 0.1));
     for (let i = 0; i <= steps; i++) {
       const t = i / steps, x = ax + (bx - ax) * t, z = az + (bz - az) * t;
       const f = floorAt(x, z, ay);
@@ -166,19 +170,38 @@ export class NavGraph {
     return true;
   }
 
+  // Which staircase (if any) a point is standing on: inside its footprint (small pad) and close to
+  // the ramp height. A hunter mid-flight must snap to the stair chain when repathing; snapping to a
+  // floor node at the bottom/top instead used to send him back down (into the side railing).
+  _stairAt(x, y, z) {
+    for (const s of STAIRS) {
+      if (!inStairRect(s, x, z, 0.25)) continue;
+      if (Math.abs(stairY(s, z) - y) < 0.9) return s;
+    }
+    return null;
+  }
+
   nearestNode(x, y, z, opts = {}) {
     const maxD = opts.maxDist ?? 4.0;
     const preferLevel = opts.level || null;
     const requireLOS = opts.requireWalkable !== false;
+    const stair = opts.allowStairs === false ? null : this._stairAt(x, y, z);
     let best = null, bd = 1e9;
     for (const n of this.nodes) {
-      if (n.dead || n.level === 'stairs') continue;
-      if (preferLevel && n.level !== preferLevel) continue;
+      if (n.dead) continue;
+      if (stair) {
+        // On a staircase: the nearest node of that stair chain (ignore the floor-level filter).
+        if (n.stair !== stair.id) continue;
+      } else {
+        if (n.level === 'stairs') continue;
+        if (preferLevel && n.level !== preferLevel) continue;
+      }
       const dx = n.x - x, dz = n.z - z, dy = n.y - y;
       const d = dx * dx + dz * dz + dy * dy * 2.2;
       if (d > maxD * maxD) continue;
       if (d < bd) { bd = d; best = n; }
     }
+    if (best && best.level === 'stairs') return best;
     if (best && requireLOS) {
       // Prefer a node that is directly walkable from (x,z)
       if (this._clearStraightAtLevel(x, y, z, best.x, best.z, 0.2)) return best;
@@ -256,7 +279,10 @@ export class NavGraph {
         const a = pts[i], b = pts[j];
         if (a.stair || b.stair) continue;
         if (Math.abs(a.y - b.y) > 0.05) continue;
-        if (this._clearStraightAtLevel(a.x, a.y, a.z, b.x, b.z, 0.3)) break;
+        // Generous clearance: the hunter cuts corners by up to ~0.3 m when a waypoint is
+        // accepted, so a smoothed line that only just clears a rail end or wall corner used
+        // to jam him (e.g. at the top of the cellar stairs). Require CLEAR_R + 0.17.
+        if (this._clearStraightAtLevel(a.x, a.y, a.z, b.x, b.z, SMOOTH_R)) break;
       }
       out.push(pts[j]); i = j;
     }

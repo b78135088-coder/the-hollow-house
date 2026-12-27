@@ -269,6 +269,25 @@ Status legend: [ ] not started, [~] in progress, [x] done and tested.
   keystore, ran all six suites (logic, android 14/14, mobile 67/67, e2e 94/94, character 36/36, stairs 23/23),
   rebuilt and verified the signed APK through `npm run apk`, published GitHub Release `v1.0.0` with
   `TheHollowHouse-v1.0.0.apk`, refreshed README/PROGRESS and the backup zip.
+- Update v1.0.1 (user feedback: "both characters get stuck on stairs, fix it for pc and apk. also the mobile
+  version start vertical, it has to be horizontal only"; "also the 2nd character still looks small. he is a
+  90kg man"):
+  - Stairs: root cause was `NavGraph.nearestNode()` skipping stair-chain nodes, so any repath mid-flight (CHASE
+    repaths every 0.3 s) snapped the hunter to a floor node on the far side of the rail and sent him into it;
+    `_repath` also mislabelled mid-stair goals. Added `_stairAt()` and stair-chain snapping in `nearestNode`
+    (src/nav.js, shared by PC web, mobile web and the APK). Found and fixed a second jam at the top landing of
+    the cellar stairs: string-pull smoothing passed ~0.30 m from the rail end (capsule 0.31 m + corner
+    cutting); `_smooth` now checks at 0.1 m steps with 0.48 m clearance (`SMOOTH_R`).
+  - Man: `scale: 1.28` (2.19 m), `bulkX: 1.20`, `bulkZ: 1.12` on the walk model (character 2 only, Boy stays
+    0.01/1.0); walk-speed measurement now uses world axis lengths of the hips parent so the girth doesn't
+    distort baseWalkSpeed, rescaled by height (WALK2 1.485 × 1.12 × 1.28 ≈ 2.13 m/s); catch distance 3.07 m,
+    look height 1.74 m; capsule unchanged (1.78 m) so doors/stairs still work. FBX files untouched.
+  - Android: `android:screenOrientation="sensorLandscape"` (landscape only, both directions, never portrait),
+    version 1.0.1 / versionCode 2.
+  - Tests: new `tests/enemy-stairs.mjs` (`npm run test:hunter-stairs`, 36 checks: Boy + Man, grand/back/cellar,
+    up/down: mid-stair repath direction, single path, chase repath every 0.3 s with zero stuck, real CHASE
+    catching a player mid-flight); `tests/character.mjs` updated for the 90 kg Man; `tests/android-hooks.mjs`
+    +2 static manifest/version checks (16 checks).
 
 ## Still unverified / not done
 - Real-GPU frame rate (only SwiftShader software rendering measured).

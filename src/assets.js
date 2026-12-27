@@ -27,11 +27,14 @@ export const CHARACTERS = {
     walk: base + 'assets/fbx/character2/walk_basic_pbr.fbx',
     dance: base + 'assets/fbx/character2/human_000009_base.fbx',
     kick: base + 'assets/fbx/character2/human_000018_base.fbx',
-    // The supplied Man rig is authored at the same 1.71 m as the Boy (he is a slim adult in the same
-    // 171-unit armature). He is a grown man hunting a child-sized house, so he is drawn at 1.15x
-    // (~1.97 m). The FBX is untouched; walk playback speed is rescaled with this factor so his feet
-    // still match his movement speed.
-    scale: 1.15,
+    // The supplied Man rig is authored at the same 1.71 m as the Boy (a slim build in the same
+    // 171-unit armature). He is a 90 kg grown man hunting a child-sized house, so he is drawn at
+    // 1.28x height (~2.19 m) with extra girth on top of that: 1.20x wider shoulders/torso/limbs
+    // and 1.12x deeper. The FBX is untouched; walk playback speed is rescaled with the height
+    // factor so his feet still match his stride.
+    scale: 1.28,
+    bulkX: 1.20,
+    bulkZ: 1.12,
   },
 };
 export const DEFAULT_CHARACTER = 1;
@@ -319,30 +322,33 @@ export async function loadEnemyAssets(onProgress = () => {}, characterId = DEFAU
   const tM0 = performance.now();
   onProgress(def.id === 1 ? 'Preparing materials…' : 'Preparing second character…');
 
-  // Scale walk model to metres (times the character's display scale, e.g. the Man's 1.15x) and upgrade materials.
+  // Scale walk model to metres (times the character's display scale: the Man's 1.28x height,
+  // 1.20x width and 1.12x depth) and upgrade materials.
   const modelScale = def.scale || 1;
-  walkRoot.scale.setScalar(0.01 * modelScale);
+  const bulkX = def.bulkX || 1, bulkZ = def.bulkZ || 1;
+  walkRoot.scale.set(0.01 * modelScale * bulkX, 0.01 * modelScale, 0.01 * modelScale * bulkZ);
   walkRoot.position.set(0, 0, 0);
   walkRoot.rotation.set(0, 0, 0);
   const authoredMaterials = await prepareEnemyModel(walkRoot, def.id);
 
   // Measure clip stats: base walk speed from raw root motion (only trust sensible values).
   // FBX armature space is Z-up, so the walking direction is whichever hips axis travels the furthest
-  // (it is the local Y axis for both supplied rigs). The track values are in the armature's local
-  // units, so convert them to metres with the hips parent's world scale after the 0.01 model scale
-  // (the supplied rigs carry a x100 armature scale, so 1 raw unit = 1 m in the world).
+  // (it is the local Y axis for both supplied rigs). The track values are in the hips parent's local
+  // units; convert them to metres with the world length of that axis (robust to the rig's -90 deg X
+  // rotation and to the non-uniform girth scale, which getWorldScale would mix up), then divide out
+  // the display height scale so baseWalkSpeed stays the clip's ground speed at authored size. The
+  // enemy multiplies it by meta.scale so his feet stay in sync with his stride.
   let baseWalkSpeed = 1.14;
   const posTracks = [];
   walkRoot.updateMatrixWorld(true);
-  let rigScale = 1;
+  let axisScale = [1, 1, 1];
   try {
     let hipsBone = null;
     walkRoot.traverse((o) => { if (!hipsBone && o.isBone && /hips/i.test(o.name)) hipsBone = o; });
     if (hipsBone && hipsBone.parent) {
-      const ws = new THREE.Vector3(); hipsBone.parent.getWorldScale(ws);
-      // Divide by the display scale so baseWalkSpeed stays the clip's ground speed at authored size;
-      // the enemy multiplies it by meta.scale when computing foot-synced playback.
-      rigScale = (Math.max(Math.abs(ws.x), Math.abs(ws.y), Math.abs(ws.z)) || 1) / modelScale;
+      const m = hipsBone.parent.matrixWorld.elements;
+      // Column lengths = world scale along the parent's local X / Y / Z axes.
+      axisScale = [0, 1, 2].map((c) => Math.hypot(m[c * 4], m[c * 4 + 1], m[c * 4 + 2]) / modelScale);
     }
   } catch (e) { /* keep 1 */ }
   try {
@@ -352,7 +358,9 @@ export async function loadEnemyAssets(onProgress = () => {}, characterId = DEFAU
       const dx = v[(n - 1) * 3] - v[0], dy = v[(n - 1) * 3 + 1] - v[1], dz = v[(n - 1) * 3 + 2] - v[2];
       posTracks.push({ name: tr.name, start: [+v[0].toFixed(2), +v[1].toFixed(2), +v[2].toFixed(2)], end: [+v[(n - 1) * 3].toFixed(2), +v[(n - 1) * 3 + 1].toFixed(2), +v[(n - 1) * 3 + 2].toFixed(2)], moved: +Math.hypot(dx, dy, dz).toFixed(2) });
       if (/hips/i.test(tr.name)) {
-        const sp = Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) * rigScale / walkClipRaw.duration;
+        const ax = Math.abs(dx), ay = Math.abs(dy), az = Math.abs(dz);
+        const dom = ax >= ay && ax >= az ? 0 : (ay >= az ? 1 : 2);
+        const sp = Math.max(ax, ay, az) * (axisScale[dom] || 1) / walkClipRaw.duration;
         if (sp > 0.3 && sp < 4) baseWalkSpeed = sp;
       }
     }
@@ -361,6 +369,7 @@ export async function loadEnemyAssets(onProgress = () => {}, characterId = DEFAU
   const meta = {
     character: def.id,
     scale: modelScale,
+    bulk: { x: bulkX, z: bulkZ },
     look: def.id === 2 ? { ...MAN_LOOK } : null,
     loadMs: Math.round(performance.now() - t0),
     timing: { load: Math.round(tLoad), retarget: Math.round(tRetarget), materials: Math.round(performance.now() - tM0) },

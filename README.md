@@ -48,12 +48,14 @@ Pushing to `main` on GitHub automatically rebuilds `dist/` and deploys the game 
 
 A signed Android app (Android 8.0+ / API 26+) is attached to the
 [GitHub Releases page](https://github.com/b78135088-coder/the-hollow-house/releases): download
-`TheHollowHouse-v1.0.0.apk` on your phone and open it (allow "install unknown apps" for the browser or file
+`TheHollowHouse-v1.0.1.apk` on your phone and open it (allow "install unknown apps" for the browser or file
 manager when Android asks). It is the same game as the website, bundled **offline** inside the APK — there is
-no INTERNET permission, no ads and no network requests. Touch controls and Potato are on by default, the
-screen stays awake, the game is fullscreen edge-to-edge (camera cut-outs are padded around), the hardware /
-gesture **Back** button closes panels first, then pauses, then resumes, and only leaves the app when there is
-nothing left to close, and audio suspends while the app is in the background.
+no INTERNET permission, no ads and no network requests. The app is **locked to landscape** (`sensorLandscape`:
+it launches horizontal and rotates only between the two landscape directions, never portrait). Touch
+controls and Potato are on by default, the screen stays awake, the game is fullscreen edge-to-edge (camera
+cut-outs are padded around), the hardware / gesture **Back** button closes panels first, then pauses, then
+resumes, and only leaves the app when there is nothing left to close, and audio suspends while the app is in
+the background. v1.0.1 also ships the hunter stair-navigation fix and the bigger 90 kg Man.
 
 To build it yourself (Windows, JDK 17 + Android SDK platform 35 / build-tools 35.0.0 + Node.js):
 
@@ -201,10 +203,12 @@ You can carry only one item in hand. The **Rusty Key** opens the garden door in 
   - **The Boy** (default) — the original fbx: walk clip + retargeted dance clip, and his old close-up catch
     (the camera snaps to his face behind the original red-black jumpscare flash).
   - **The Man** — `character2`: his own walk (`walk_basic_pbr.fbx`), dance (`human_000009_base.fbx`) and
-    kick (`human_000018_base.fbx`) clips, all from the supplied files unmodified. He is drawn as a grown man:
-    the supplied 1.71 m rig is shown at 1.15× (1.97 m tall), with his walk playback and catch distance scaled
-    by the same factor so his feet stay in sync and the kick still lands on the camera. When he catches you he
-    steps in and kicks: the catch sequence spawns him 2.4 m × 1.15 = 2.76 m ahead of you (shortened in 0.2 m
+    kick (`human_000018_base.fbx`) clips, all from the supplied files unmodified. He is drawn as a big, heavy
+    90 kg man: the supplied 1.71 m slim rig is shown at 1.28× height (2.19 m tall) plus 1.20× width and 1.12×
+    depth on the walk model, with his walk playback and catch distance scaled by the height factor so his
+    feet stay in sync and the kick still lands on the camera; his navigation capsule is unchanged so he moves
+    through doors and up stairs like any hunter. When he catches you he
+    steps in and kicks: the catch sequence spawns him 2.4 m × 1.28 = 3.07 m ahead of you (shortened in 0.2 m
     steps, min 1.05 m, if a wall is behind him), plays the authored 1.5 s kick clip at full speed, and the boot
     lands at 0.5 s — red hit flash, 0.16 m camera knockback with a small upward pop and roll, fov punch of −8,
     light spike and a low kick thud. The rest of the clip holds in slow motion until 1.72 s, then the normal
@@ -246,7 +250,7 @@ You can carry only one item in hand. The **Rusty Key** opens the garden door in 
 | `12e08a14-...dafbcb.zip` -> `character/character_base.fbx` (also `_basic_pbr`, `_basic_shaded`) | Static character (not used at runtime) |
 | `12e08a14-...dafbcb (3).zip` -> `walk/walk_basic_pbr.fbx` (also `_base`, `_basic_shaded`) | **Rig + mesh + textures used for the enemy.** Walk clip `Armature|human_000089` (1.033 s, 52 bones). Its top-level hip forward motion is stripped at load so the game moves him. |
 | `base.fbx` -> `dance/dance_base.fbx` | **Dance clip only** (`Armature|human_000010`, 15.2 s). It has a taller, untextured, differently shaped mesh, so the clip is retargeted at load onto the walk rig (world-space rest-pose deltas) and the dance mesh is discarded. |
-| `character2/...zip` -> `character2/walk_basic_pbr.fbx` | **Character 2 (the Man)** — rig + mesh + textures, walk clip `Armature|human_000089` (1.033 s). Its hips track travels 1.534 m per cycle, measured at load as 1.485 m/s for walk playback (× 1.15 display scale = 1.708 playback rate against the same AI movement speeds, drawn 1.97 m tall). Material is tuned in code at load (white base, matte specular, lifted diffuse/emissive map). |
+| `character2/...zip` -> `character2/walk_basic_pbr.fbx` | **Character 2 (the Man)** — rig + mesh + textures, walk clip `Armature|human_000089` (1.033 s). Its hips track travels 1.534 m per cycle, measured at load as 1.485 m/s for walk playback, rescaled by his 1.28× height (and 1.20× width / 1.12× depth girth) to 2.13 m/s against the same AI movement speeds, drawn 2.19 m tall. Material is tuned in code at load (white base, matte specular, lifted diffuse/emissive map). |
 | `character2/...zip` -> `character2/human_000009_base.fbx` | Character 2's **dance clip only** (`Armature|human_000009`), retargeted at load onto his walk rig (`DanceRetargeted`). |
 | `character2/...zip` -> `character2/human_000018_base.fbx` | Character 2's **catch kick clip only** (`Armature|human_000018`, 1.5 s), retargeted at load onto his walk rig (`KickRetargeted`, 52 bones) and played once at catch time. |
 
@@ -292,10 +296,11 @@ With the dev server running on `http://127.0.0.1:5173`:
 ```bash
 npm run test:logic    # Node-only: layout solvability (400 seeds), nav connectivity, config invariants (35 checks)
 npm run test:e2e      # headless Chrome playthrough, incl. Daylight, respawn & pursuit -> screenshots/e2e-report.json (94 checks)
-npm run test:character # character selector, lazy load, persistence, failure fallback, Man look/height, the Man's dance + kick catch (36 checks)
+npm run test:character # character selector, lazy load, persistence, failure fallback, Man look/size (90 kg: 1.28x height + girth), the Man's dance + kick catch (36 checks)
 npm run test:mobile   # headless 4 GB Android phone (390x844 touch) + 4 GB desktop: auto Potato, touch stick/look/buttons, Guide minimize chip + setting, dynamic resolution, desktop unchanged (67 checks)
-npm run test:android  # Android WebView host hooks in a headless phone viewport: Back closes panels/pauses/resumes, app pause suspends audio, app resume wakes audio + resets the frame clock (14 checks)
+npm run test:android  # Android shell config (landscape lock, version) + WebView host hooks in a headless phone viewport: Back closes panels/pauses/resumes, app pause suspends audio, app resume wakes audio + resets the frame clock (16 checks)
 npm run test:stairs   # basement-stair floor cut-out: terrain hole + raycasts + walking down the cellar stairs on PC (W) and phone (thumb stick) (23 checks)
+npm run test:hunter-stairs # both hunters (Boy + Man) chasing up/down all three staircases with 0.3 s repathing: no rail jams/stuck (36 checks)
 npm run apk           # build + sign + verify the Android APK -> dist-apk/TheHollowHouse-v<version>.apk (see Android APK)
 node tests/check-extra.mjs # enemy opens doors, walk anim rate follows speed, garden door + yard
 node tests/visual.mjs # enemy/room screenshots (night) -> screenshots/visual-*.png
@@ -319,10 +324,31 @@ Launch flags and Chrome path are at the top of each test (`C:/Program Files/Goog
   emulation only (not on a physical phone).
 - On the very first mobile load the ~110 MB character FBX files still have to be downloaded and parsed, which
   on a slow phone connection and low-end CPU can take a while; the loading screen stays up until it is ready.
-- The Android APK was verified statically (`apksigner` v2 signature, `zipalign`, `aapt2` badging, bundled
-  `assets/www` = Vite build minus the four unused FBX variants) and its WebView hooks (`window.__hollowBack`,
-  `__hollowAppPause`, `__hollowAppResume`) were tested headlessly in Chrome at a phone viewport; no Android
-  device or emulator was available, so it has not been installed/launched on a real handset yet.
+- The Android APK was verified statically (`apksigner` v2 signature, `zipalign`, `aapt2` badging incl.
+  `android:screenOrientation="sensorLandscape"`, bundled `assets/www` = Vite build minus the four unused FBX
+  variants) and its WebView hooks (`window.__hollowBack`, `__hollowAppPause`, `__hollowAppResume`) were tested
+  headlessly in Chrome at a phone viewport; no Android device or emulator was available, so it has not been
+  installed/launched on a real handset yet (the landscape lock itself is enforced by Android from the manifest).
+
+## Fixed: hunters getting stuck on the stairs (v1.0.1)
+
+Both hunters (the Boy and the Man share the same AI and capsule) could jam against a stair railing. Two
+causes, both fixed in shared code so PC web, mobile web and the APK get the fix:
+- **Repathing mid-stair snapped to the wrong floor.** `NavGraph.nearestNode()` skipped stair-chain nodes, so
+  any repath while a hunter was part-way up or down a flight snapped him to a floor node at the bottom/top of
+  the stairs — on the far side of the rail — and sent him straight into it. CHASE repaths every 0.3 s, so he
+  oscillated/jammed at the stair foot. `nearestNode()` now detects when the hunter is standing on a staircase
+  (`_stairAt`) and snaps to the nearest node of that stair's own chain instead.
+- **Smoothed paths grazed rail ends.** String-pull smoothing used a 0.3 m clearance with 0.2 m sampling, so a
+  diagonal could pass just ~0.3 m from a rail end while the hunter's capsule is 0.31 m (and he cuts corners by
+  up to ~0.3 m at each waypoint). This jammed him at the top landing of the cellar stairs. Smoothing now checks
+  at 0.1 m steps with 0.48 m clearance (`SMOOTH_R`), so shortcuts that hug rail ends or wall corners are
+  rejected and the path stays on the safe grid line.
+
+`npm run test:hunter-stairs` (36 checks) proves, for both the Boy and the Man, on all three staircases
+(grand, back, cellar), up and down: a repath from mid-stair starts on the stair chain and keeps going the same
+way, a single planned path reaches the other floor, chase-style repathing every 0.3 s still arrives with zero
+stuck events, and a real CHASE update with the player standing mid-flight climbs up and catches him.
 
 ## Fixed: basement stairs floor
 

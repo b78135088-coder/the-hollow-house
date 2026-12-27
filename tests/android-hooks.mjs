@@ -5,6 +5,7 @@
 //   window.__hollowAppPause()   app went to background -> audio suspended
 //   window.__hollowAppResume()  app came back -> clock reset + audio resumed
 import { chromium } from 'playwright-core';
+import fs from 'node:fs';
 
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const URL = process.env.GAME_URL || 'http://127.0.0.1:5173/';
@@ -40,6 +41,21 @@ const center = async (sel) => G((s) => { const el = document.querySelector(s); i
 const tapSel = async (sel) => { const c = await center(sel); if (!c) throw new Error('missing ' + sel); await page.touchscreen.tap(c.x, c.y); await page.waitForTimeout(180); };
 const back = () => G(() => window.__hollowBack());
 const snap = () => G(() => { const g = window.__game; return { hook: typeof window.__hollowBack, p: typeof window.__hollowAppPause, r: typeof window.__hollowAppResume, state: g.state, overlay: g.ui.overlay, modal: g.ui.modal, touchVis: !document.getElementById('touch-ui').classList.contains('hidden'), pauseVis: !document.getElementById('screen-pause').classList.contains('hidden') }; });
+
+section('android shell config');
+{
+  const manifestPath = 'android/app/src/main/AndroidManifest.xml';
+  let manifest = '';
+  try { manifest = fs.readFileSync(manifestPath, 'utf8'); } catch (e) { /* reported below */ }
+  const m = manifest.match(/android:screenOrientation="([^"]+)"/);
+  check('Android activity is locked to horizontal/landscape (sensorLandscape) on launch, never portrait/fullSensor',
+    !!m && m[1] === 'sensorLandscape' && !/fullSensor|portrait|unspecified/.test(manifest), m ? m[1] : 'screenOrientation missing');
+  const gradlePath = 'android/app/build.gradle';
+  let gradle = '';
+  try { gradle = fs.readFileSync(gradlePath, 'utf8'); } catch (e) { /* reported below */ }
+  const vm = gradle.match(/versionName\s+'([^']+)'/), vc = gradle.match(/versionCode\s+(\d+)/);
+  check('Android build carries the landscape fix release (version code >= 2, version 1.0.1+)', !!vm && !!vc && parseInt(vc[1], 10) >= 2 && /^1\.0\.[1-9]/.test(vm[1]), JSON.stringify({ versionName: vm && vm[1], versionCode: vc && vc[1] }));
+}
 
 section('hooks installed');
 const s0 = await snap();
